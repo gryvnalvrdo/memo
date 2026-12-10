@@ -2,15 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Eye,
-  FileDown,
-  FilePlus2,
-  Search,
-} from "lucide-react";
+import { Eye, FileDown, FilePlus2, Search } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   CLUSTER_OPTIONS,
@@ -81,93 +73,96 @@ export function DashboardClient({
   useEffect(() => {
     const timer = setTimeout(() => {
       loadMemos(statusFilter, clusterFilter, search);
-    }, 250);
+    }, 220);
     return () => clearTimeout(timer);
   }, [statusFilter, clusterFilter, search, loadMemos]);
 
+  const metricSegments = [
+    {
+      key: "REVISION_REQUESTED",
+      label: "Perlu Revisi",
+      count: counts.revision,
+      accentText: counts.revision > 0 ? "text-[#8f5109]" : "text-[#141517]",
+    },
+    {
+      key: "PENDING_APPROVAL_1",
+      label: "Menunggu Atasan 1",
+      count: counts.pending1,
+      accentText: "text-[#141517]",
+    },
+    {
+      key: "PENDING_APPROVAL_2",
+      label: "Menunggu Atasan 2",
+      count: counts.pending2,
+      accentText: "text-[#141517]",
+    },
+    {
+      key: "APPROVED",
+      label: "Disetujui",
+      count: counts.approved,
+      accentText: "text-[#17573e]",
+    },
+  ];
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Dashboard Memo Internal
+          <h1 className="text-xl font-semibold tracking-tight text-[#141517]">
+            Daftar Memo Internal
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[#575b61]">
             Pantau status persetujuan Atasan 1 dan Atasan 2 secara langsung.
           </p>
         </div>
         <Link
           href="/memos/new"
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-[#18191c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
         >
-          <FilePlus2 className="h-4 w-4" />
+          <FilePlus2 aria-hidden="true" className="h-4 w-4" />
           <span>Buat Memo Baru</span>
         </Link>
       </div>
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => setStatusFilter("REVISION_REQUESTED")}
-          className="cursor-pointer rounded-lg border border-slate-200 bg-white p-4 text-left transition-colors hover:border-amber-300"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Perlu Revisi</span>
-            <AlertCircle className="h-4 w-4 text-amber-600" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
-            {counts.revision}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setStatusFilter("PENDING_APPROVAL_1")}
-          className="cursor-pointer rounded-lg border border-slate-200 bg-white p-4 text-left transition-colors hover:border-sky-300"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Menunggu Atasan 1</span>
-            <Clock className="h-4 w-4 text-sky-600" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
-            {counts.pending1}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setStatusFilter("PENDING_APPROVAL_2")}
-          className="cursor-pointer rounded-lg border border-slate-200 bg-white p-4 text-left transition-colors hover:border-indigo-300"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Menunggu Atasan 2</span>
-            <Clock className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
-            {counts.pending2}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setStatusFilter("APPROVED")}
-          className="cursor-pointer rounded-lg border border-slate-200 bg-white p-4 text-left transition-colors hover:border-emerald-300"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Disetujui</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
-            {counts.approved}
-          </div>
-        </button>
+      {/* Unified Horizontal Metric Strip */}
+      <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {metricSegments.map((seg) => {
+          const isSelected = statusFilter === seg.key;
+          return (
+            <button
+              key={seg.key}
+              type="button"
+              onClick={() =>
+                setStatusFilter(isSelected ? "ALL" : seg.key)
+              }
+              className={`cursor-pointer px-5 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#18191c] ${
+                isSelected ? "bg-[#fafaf8]" : "bg-white hover:bg-[#fafaf8]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#575b61]">
+                  {seg.label}
+                </span>
+                {isSelected && (
+                  <span className="text-[11px] font-medium text-[#2e5b74]">
+                    Aktif
+                  </span>
+                )}
+              </div>
+              <div
+                className={`mt-1.5 text-2xl font-semibold tracking-tight tabular-nums ${seg.accentText}`}
+              >
+                {seg.count}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Filters & Table Card */}
-      <div className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
+      {/* Filter Tabs + Table Surface */}
+      <div className="overflow-hidden rounded-lg border border-[#e5e5e0] bg-white">
+        <div className="flex flex-col gap-3 border-b border-[#e5e5e0] px-4 pt-2 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+          <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Filter status memo">
             {FILTER_TABS.map((tab) => {
               const active = statusFilter === tab.key;
               const badgeCount =
@@ -185,21 +180,17 @@ export function DashboardClient({
                 <button
                   key={tab.key}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setStatusFilter(tab.key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 pb-3 pt-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#18191c] ${
                     active
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                      ? "border-[#18191c] text-[#141517]"
+                      : "border-transparent text-[#575b61] hover:text-[#141517]"
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[11px] tabular-nums ${
-                      active
-                        ? "bg-slate-700 text-slate-100"
-                        : "bg-white text-slate-600"
-                    }`}
-                  >
+                  <span className="rounded bg-[#f1f1ed] px-1.5 py-0.5 text-[11px] font-medium text-[#575b61] tabular-nums">
                     {badgeCount}
                   </span>
                 </button>
@@ -207,12 +198,12 @@ export function DashboardClient({
             })}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center lg:pb-2">
             <select
               aria-label="Filter cluster"
               value={clusterFilter}
               onChange={(e) => setClusterFilter(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-blue-600 focus:outline-none"
+              className="rounded-md border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs text-[#141517] focus:border-[#18191c] focus:outline-none"
             >
               <option value="ALL">Semua Cluster</option>
               {CLUSTER_OPTIONS.map((opt) => (
@@ -223,41 +214,64 @@ export function DashboardClient({
             </select>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#787d85]"
+              />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nomor atau perihal..."
-                className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:w-64"
+                placeholder="Cari nomor atau perihal…"
+                aria-label="Cari memo"
+                className="w-full rounded-md border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none sm:w-64"
               />
             </div>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-medium text-slate-500">
+          <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
+            <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
               <tr>
-                <th className="px-4 py-3">Nomor Surat</th>
+                <th className="px-5 py-3">Nomor Surat</th>
                 <th className="px-4 py-3">Perihal</th>
                 <th className="px-4 py-3">Cluster</th>
                 <th className="px-4 py-3">Tanggal</th>
                 <th className="px-4 py-3 text-right">Total Biaya</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
+            <tbody className="divide-y divide-[#efefec] bg-white">
               {memos.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-12 text-center text-sm text-slate-500"
-                  >
-                    {loading
-                      ? "Memuat daftar memo..."
-                      : "Belum ada memo yang sesuai filter saat ini."}
+                  <td colSpan={7} className="px-5 py-14 text-center">
+                    <div className="mx-auto max-w-sm space-y-2">
+                      <p className="text-sm font-medium text-[#141517]">
+                        {loading
+                          ? "Memuat daftar memo…"
+                          : counts.total === 0
+                            ? "Belum ada memo internal"
+                            : "Tidak ada memo yang cocok dengan filter"}
+                      </p>
+                      <p className="text-xs text-[#575b61]">
+                        {counts.total === 0
+                          ? "Buat memo pertama untuk mendapatkan nomor surat otomatis dan mengirim persetujuan ke Atasan 1."
+                          : "Ubah kata kunci pencarian atau pilih tab status lainnya."}
+                      </p>
+                      {!loading && counts.total === 0 && (
+                        <div className="pt-2">
+                          <Link
+                            href="/memos/new"
+                            className="inline-flex items-center gap-1.5 rounded-md bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33]"
+                          >
+                            <FilePlus2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            <span>Buat Memo Pertama</span>
+                          </Link>
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -266,61 +280,63 @@ export function DashboardClient({
                   return (
                     <tr
                       key={memo.id}
-                      className={`transition-colors hover:bg-slate-50 ${
-                        isRevision ? "border-l-4 border-l-amber-400 bg-amber-50/20" : ""
+                      className={`transition-colors ${
+                        isRevision
+                          ? "bg-[#fdf9f2] hover:bg-[#fbf3e4]"
+                          : "hover:bg-[#fafaf8]"
                       }`}
                     >
-                      <td className="px-4 py-3.5 align-top font-medium text-slate-900 whitespace-nowrap tabular-nums">
+                      <td className="px-5 py-3.5 align-top font-medium text-[#141517] whitespace-nowrap tabular-nums">
                         <Link
                           href={`/memos/${memo.id}`}
-                          className="hover:text-blue-600 hover:underline"
+                          className="hover:text-[#2e5b74] hover:underline"
                         >
                           {memo.nomorSurat}
                         </Link>
                       </td>
-                      <td className="px-4 py-3.5 align-top max-w-xs">
+                      <td className="max-w-xs px-4 py-3.5 align-top">
                         <Link
                           href={`/memos/${memo.id}`}
-                          className="font-medium text-slate-900 hover:text-blue-600 line-clamp-2"
+                          className="font-medium text-[#141517] hover:text-[#2e5b74] line-clamp-2"
                         >
                           {memo.perihalSurat}
                         </Link>
-                        <div className="mt-0.5 text-xs text-slate-500">
-                          {memo.suratDari} → {memo.suratDitujukan}
+                        <div className="mt-0.5 text-xs text-[#575b61]">
+                          Dari {memo.suratDari} kepada {memo.suratDitujukan}
                         </div>
                         {isRevision && memo.lastRevisionNote && (
-                          <div className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 border border-amber-200 line-clamp-2">
+                          <div className="mt-1.5 rounded border border-[#f2dec0] bg-white px-2.5 py-1.5 text-xs text-[#8f5109] line-clamp-2">
                             Catatan {memo.lastRevisionBy ?? "Atasan"}: {memo.lastRevisionNote}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 align-top text-xs text-slate-600 whitespace-nowrap">
+                      <td className="px-4 py-3.5 align-top text-xs font-medium text-[#2e5b74] whitespace-nowrap">
                         {getClusterLabel(memo.cluster)}
                       </td>
-                      <td className="px-4 py-3.5 align-top text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      <td className="px-4 py-3.5 align-top text-xs text-[#575b61] whitespace-nowrap tabular-nums">
                         {formatDateId(memo.tanggalSurat)}
                       </td>
-                      <td className="px-4 py-3.5 align-top text-right text-xs font-medium text-slate-900 whitespace-nowrap tabular-nums">
+                      <td className="px-4 py-3.5 align-top text-right text-xs font-medium text-[#141517] whitespace-nowrap tabular-nums">
                         {formatRupiah(memo.totalBiaya)}
                       </td>
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         <StatusBadge status={memo.status} />
                       </td>
-                      <td className="px-4 py-3.5 align-top text-right whitespace-nowrap">
+                      <td className="px-5 py-3.5 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <Link
                             href={`/memos/${memo.id}`}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
                             Detail
                           </Link>
                           <a
                             href={`/api/memos/${memo.id}/pdf?download=1`}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 rounded border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
                             title="Unduh PDF"
                           >
-                            <FileDown className="h-3.5 w-3.5" />
+                            <FileDown aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
                             PDF
                           </a>
                         </div>

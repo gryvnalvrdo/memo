@@ -7,7 +7,6 @@ import {
   Bell,
   CheckCheck,
   FilePlus2,
-  FileText,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -37,6 +36,22 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
 
+function getSectionTitle(pathname: string): string {
+  if (pathname === "/") return "Daftar Memo";
+  if (pathname === "/memos/new") return "Buat Memo Internal";
+  if (pathname.endsWith("/edit")) return "Edit Memo Internal";
+  if (pathname.startsWith("/memos/")) return "Detail Memo Internal";
+  if (pathname.startsWith("/settings")) return "Pengaturan";
+  return "Memo Internal";
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "HR";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(diffMs / 60000);
@@ -58,6 +73,9 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
 
+  const sectionTitle = getSectionTitle(pathname);
+  const initials = getInitials(userName);
+
   const fetchNotifications = useCallback(async () => {
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
@@ -66,7 +84,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch {
-      // Ignore transient network failures during background poll
+      // Ignore transient poll errors
     }
   }, []);
 
@@ -103,7 +121,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           );
         }
       } catch {
-        // Navigate regardless
+        // Proceed to navigate
       }
     }
     router.push(`/memos/${item.memoId}`);
@@ -136,41 +154,50 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc] text-slate-900">
+    <div className="flex min-h-screen bg-[#f6f6f4] text-[#141517]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+      >
+        Langsung ke konten utama
+      </a>
+
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/20 lg:hidden"
+          className="fixed inset-0 z-30 bg-[#141517]/20 lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform duration-150 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[#e5e5e0] bg-white transition-transform duration-150 lg:static lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
-          <Link href="/" className="flex items-center gap-2.5 text-slate-900">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-800 text-white">
-              <FileText className="h-4 w-4" />
+        <div className="flex h-14 items-center justify-between border-b border-[#e5e5e0] px-5">
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] rounded"
+          >
+            <span className="text-sm font-semibold tracking-tight">
+              Memo Internal
             </span>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold tracking-tight">Memo Internal</div>
-              <div className="text-[11px] text-slate-500">Portal HRD</div>
-            </div>
+            <span className="rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
+              HRD
+            </span>
           </Link>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden"
-            aria-label="Tutup menu"
+            className="cursor-pointer rounded-md p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
+            aria-label="Tutup menu navigasi"
           >
-            <X className="h-4 w-4" />
+            <X aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Menu utama">
+        <nav className="flex-1 space-y-0.5 p-3" aria-label="Navigasi utama">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -184,77 +211,92 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] ${
                   active
-                    ? "bg-slate-100 text-slate-900"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    ? "bg-[#efefec] font-medium text-[#141517]"
+                    : "text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4">
-          <div className="text-xs font-medium text-slate-900 truncate">{userName}</div>
-          <div className="text-[11px] text-slate-500 truncate">{userEmail}</div>
+        <div className="border-t border-[#e5e5e0] p-4">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#e5e5e0] bg-[#fafaf8] text-xs font-semibold text-[#575b61]"
+            >
+              {initials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium text-[#141517]">
+                {userName}
+              </div>
+              <div className="truncate text-[11px] text-[#787d85]">
+                {userEmail}
+              </div>
+            </div>
+          </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#e5e5e0] bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="cursor-pointer rounded-md p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
               aria-label="Buka menu navigasi"
             >
-              <Menu className="h-5 w-5" />
+              <Menu aria-hidden="true" className="h-5 w-5" />
             </button>
-            <span className="text-sm font-medium text-slate-600 hidden sm:inline">
-              Sistem Pengajuan & Persetujuan Memo Internal HRD
+            <span className="text-sm font-medium text-[#575b61]">
+              {sectionTitle}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
-                className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[#e5e5e0] bg-white text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
                 aria-label="Notifikasi memo"
+                aria-expanded={notifOpen}
               >
-                <Bell className="h-4 w-4" />
+                <Bell aria-hidden="true" className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-semibold text-white tabular-nums">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b4690e] px-1 text-[10px] font-semibold text-white tabular-nums">
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-lg border border-slate-200 bg-white shadow-lg">
-                  <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                    <span className="text-sm font-semibold text-slate-900">
-                      Notifikasi
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden rounded-lg border border-[#dcdcd6] bg-white shadow-lg">
+                  <div className="flex items-center justify-between border-b border-[#e5e5e0] bg-[#fafaf8] px-4 py-2.5">
+                    <span className="text-xs font-semibold text-[#141517]">
+                      Notifikasi Aktivitas
                     </span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         onClick={markAllRead}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#2e5b74] hover:text-[#1f4154]"
                       >
-                        <CheckCheck className="h-3.5 w-3.5" />
+                        <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
                         Tandai semua dibaca
                       </button>
                     )}
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-80 overflow-y-auto overscroll-contain divide-y divide-[#f0f0eb]">
                     {notifications.length === 0 ? (
-                      <div className="px-4 py-8 text-center text-xs text-slate-500">
+                      <div className="px-4 py-8 text-center text-xs text-[#787d85]">
                         Belum ada notifikasi aktivitas.
                       </div>
                     ) : (
@@ -263,19 +305,25 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                           key={item.id}
                           type="button"
                           onClick={() => markNotificationRead(item)}
-                          className={`w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-slate-50 ${
-                            item.isRead ? "bg-white" : "bg-sky-50/50"
+                          className={`w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-[#fafaf8] ${
+                            item.isRead ? "bg-white" : "bg-[#f4f8fa]"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-slate-900">
-                              {item.title}
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#141517]">
+                              {!item.isRead && (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2e5b74]"
+                                />
+                              )}
+                              <span>{item.title}</span>
                             </span>
-                            <span className="shrink-0 text-[11px] text-slate-400">
+                            <span className="shrink-0 text-[11px] text-[#787d85]">
                               {formatRelativeTime(item.createdAt)}
                             </span>
                           </div>
-                          <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                          <p className="mt-1 line-clamp-2 text-xs text-[#575b61]">
                             {item.message}
                           </p>
                         </button>
@@ -290,15 +338,17 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-white px-3 py-1.5 text-xs font-medium text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
+              <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{loggingOut ? "Keluar…" : "Keluar"}</span>
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );

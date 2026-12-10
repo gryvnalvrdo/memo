@@ -17,19 +17,19 @@ function TokenStateMessage({
   icon: "used" | "expired" | "invalid";
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-4 py-12">
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 text-center shadow-xs">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+    <div className="flex min-h-screen items-center justify-center bg-[#f6f6f4] px-4 py-12">
+      <div className="w-full max-w-md rounded-lg border border-[#e5e5e0] bg-white p-8 text-center">
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#fafaf8] border border-[#e5e5e0]">
           {icon === "used" ? (
-            <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+            <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-[#1e6f50]" />
           ) : icon === "expired" ? (
-            <Clock className="h-6 w-6 text-amber-600" />
+            <Clock aria-hidden="true" className="h-5 w-5 text-[#b4690e]" />
           ) : (
-            <AlertCircle className="h-6 w-6 text-rose-600" />
+            <AlertCircle aria-hidden="true" className="h-5 w-5 text-[#b43c3c]" />
           )}
         </div>
-        <h1 className="text-base font-semibold text-slate-900">{title}</h1>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+        <h1 className="text-base font-semibold text-[#141517]">{title}</h1>
+        <p className="mt-2 text-sm text-[#575b61] leading-relaxed">
           {description}
         </p>
       </div>

@@ -2,12 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -25,100 +26,117 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Gagal login. Periksa kembali email dan password.");
+        setError(data.error ?? "Email atau password belum sesuai.");
         return;
       }
 
       router.push("/");
       router.refresh();
     } catch {
-      setError("Terjadi kesalahan jaringan. Silakan coba lagi.");
+      setError("Koneksi terputus. Silakan periksa jaringan dan coba lagi.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-4 py-12">
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-800 text-white">
-            <FileText className="h-5 w-5" />
+    <div className="flex min-h-screen flex-col justify-center bg-[#f6f6f4] px-4 py-12">
+      <div className="mx-auto w-full max-w-[400px]">
+        <div className="mb-6">
+          <div className="flex items-center gap-2">
+            <span className="text-base font-semibold tracking-tight text-[#141517]">
+              Memo Internal
+            </span>
+            <span className="rounded border border-[#e5e5e0] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
+              HRD
+            </span>
           </div>
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              Portal Memo Internal HRD
-            </h1>
-            <p className="text-xs text-slate-500">
-              Masuk untuk membuat dan memantau persetujuan memo
-            </p>
-          </div>
+          <h1 className="mt-4 text-xl font-semibold tracking-tight text-[#141517]">
+            Masuk ke Portal HRD
+          </h1>
+          <p className="mt-1 text-sm text-[#575b61]">
+            Kelola pengajuan memo, pantau persetujuan atasan, dan cetak PDF resmi.
+          </p>
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
-          >
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="mb-1.5 block text-xs font-medium text-slate-700"
+        <div className="rounded-lg border border-[#e5e5e0] bg-white p-6 sm:p-7">
+          {error && (
+            <div
+              role="alert"
+              aria-live="polite"
+              className="mb-5 rounded-md border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
             >
-              Email HRD
-            </label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="email"
+                className="mb-1.5 block text-xs font-medium text-[#141517]"
+              >
+                Email HRD
+              </label>
               <input
                 id="email"
                 name="email"
                 type="email"
                 autoComplete="email"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="hrd@gmm.local"
-                className="w-full rounded-md border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                placeholder="hrd@gmm.local…"
+                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
               />
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="password"
-              className="mb-1.5 block text-xs font-medium text-slate-700"
+            <div>
+              <label
+                htmlFor="password"
+                className="mb-1.5 block text-xs font-medium text-[#141517]"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Masukkan password…"
+                  className="w-full rounded-md border border-[#d6d6d0] bg-white py-2 pl-3 pr-10 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? "Sembunyikan password" : "Tampilkan password"
+                  }
+                  className="absolute right-2 top-1.5 cursor-pointer rounded p-1 text-[#787d85] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-[#18191c]"
+                >
+                  {showPassword ? (
+                    <EyeOff aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 w-full cursor-pointer rounded-md bg-[#18191c] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukkan password"
-                className="w-full rounded-md border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full cursor-pointer rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading ? "Memproses..." : "Masuk"}
-          </button>
-        </form>
+              {loading ? "Memverifikasi…" : "Masuk"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

@@ -7,6 +7,18 @@
       "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
       "computedHash": "9f254dc8193c5720ff54f0848619713d3cc1093d5d9b606de64d4dee55416b98"
     },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "106acf230014cbb43ca34e6410371321b56ca742f9ee0442e8ec05bf02eb0384"
+    },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "computedHash": "665ec70f91dfe865921b3d1a0ea7411c1962a7f7e70cc60d29151fe52e8f280d"
+    },
     "owasp-security-code-review": {
       "source": "SpecterOps/skills",
       "sourceType": "github",

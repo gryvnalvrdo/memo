@@ -42,7 +42,7 @@ const LOG_ACTION_LABELS: Record<string, string> = {
   REJECTED: "Ditolak",
   REMINDER_SENT: "Pengingat dikirim",
   EMAIL_SENT: "Email terkirim",
-  EMAIL_FAILED: "Email gagal / dilewati",
+  EMAIL_FAILED: "Email tidak terkirim",
 };
 
 export function MemoDetailClient({
@@ -87,7 +87,7 @@ export function MemoDetailClient({
       if (data.devApprovalUrl) setDevLink(data.devApprovalUrl);
       const emailMsg = data.emailResult?.sent
         ? "Email persetujuan terkirim ke Atasan 1."
-        : `Memo masuk antrean Atasan 1. (${data.emailResult?.reason ?? "SMTP belum aktif"})`;
+        : `Memo masuk antrean Atasan 1 (${data.emailResult?.reason ?? "SMTP belum aktif"}).`;
       setFeedback({ type: "success", text: emailMsg });
       router.refresh();
     } catch {
@@ -118,7 +118,7 @@ export function MemoDetailClient({
         type: "success",
         text: data.emailResult?.sent
           ? "Pengingat berhasil dikirim ke email atasan."
-          : `Pengingat dicatat. (${data.emailResult?.reason ?? "SMTP belum aktif"})`,
+          : `Pengingat dicatat (${data.emailResult?.reason ?? "SMTP belum aktif"}).`,
       });
     } catch {
       setFeedback({ type: "error", text: "Terjadi kesalahan jaringan." });
@@ -157,17 +157,17 @@ export function MemoDetailClient({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#575b61] hover:text-[#141517]"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Kembali ke Dashboard
+            <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            Kembali ke Daftar Memo
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold text-slate-900 tabular-nums">
+            <h1 className="text-xl font-semibold tracking-tight text-[#141517] tabular-nums">
               {memo.nomorSurat}
             </h1>
             <StatusBadge status={memo.status} />
@@ -179,25 +179,25 @@ export function MemoDetailClient({
             href={`/api/memos/${memo.id}/pdf`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
           >
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
             Preview PDF
           </a>
           <a
             href={`/api/memos/${memo.id}/pdf?download=1`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
           >
-            <FileDown className="h-3.5 w-3.5" />
+            <FileDown aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
             Unduh PDF
           </a>
 
           {canEdit && (
             <Link
               href={`/memos/${memo.id}/edit`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
             >
-              <Edit3 className="h-3.5 w-3.5" />
+              <Edit3 aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
               Edit Memo
             </Link>
           )}
@@ -207,11 +207,11 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleSubmitToApprover}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
             >
-              <Send className="h-3.5 w-3.5" />
+              <Send aria-hidden="true" className="h-3.5 w-3.5" />
               {busyAction === "submit"
-                ? "Mengirim..."
+                ? "Mengirim…"
                 : memo.status === "REVISION_REQUESTED"
                   ? "Ajukan Ulang ke Atasan 1"
                   : "Kirim ke Atasan 1"}
@@ -223,10 +223,10 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleRemind}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
             >
-              <BellRing className="h-3.5 w-3.5" />
-              {busyAction === "remind" ? "Mengirim..." : "Kirim Pengingat"}
+              <BellRing aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
+              {busyAction === "remind" ? "Mengirim…" : "Kirim Pengingat"}
             </button>
           )}
 
@@ -235,9 +235,9 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleDelete}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#f2d0d0] bg-white px-3 py-2 text-xs font-medium text-[#8f2d2d] hover:bg-[#fdf0f0] disabled:opacity-60"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
               Hapus
             </button>
           )}
@@ -247,10 +247,11 @@ export function MemoDetailClient({
       {feedback && (
         <div
           role="status"
+          aria-live="polite"
           className={`rounded-lg border px-4 py-3 text-sm ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-rose-200 bg-rose-50 text-rose-900"
+              ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+              : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
           }`}
         >
           {feedback.text}
@@ -258,27 +259,27 @@ export function MemoDetailClient({
       )}
 
       {devLink && (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900">
+        <div className="rounded-lg border border-[#d3e2ea] bg-[#eef4f7] p-4 text-xs text-[#244a5f]">
           <div className="font-semibold">
             Mode Uji Lokal (SMTP Gmail belum diisi di .env.local)
           </div>
-          <p className="mt-1 text-sky-800">
+          <p className="mt-1">
             Gunakan tautan persetujuan berikut untuk menguji tampilan Atasan secara langsung:
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Link
               href={devLink}
               target="_blank"
-              className="rounded bg-white px-2.5 py-1.5 font-mono text-xs text-blue-700 underline border border-sky-200"
+              className="rounded border border-[#d3e2ea] bg-white px-2.5 py-1.5 font-mono text-xs text-[#2e5b74] underline"
             >
               {devLink}
             </Link>
             <button
               type="button"
               onClick={copyDevLink}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-sky-300 bg-white px-2.5 py-1.5 font-medium text-sky-900 hover:bg-sky-100"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#b9d0dd] bg-white px-2.5 py-1.5 font-medium text-[#244a5f] hover:bg-[#f6fafc]"
             >
-              <Copy className="h-3.5 w-3.5" />
+              <Copy aria-hidden="true" className="h-3.5 w-3.5" />
               {copied ? "Tersalin" : "Salin Link"}
             </button>
           </div>
@@ -290,14 +291,20 @@ export function MemoDetailClient({
           <div
             className={`flex items-start gap-3 rounded-lg border p-4 text-sm ${
               memo.status === "REVISION_REQUESTED"
-                ? "border-amber-200 bg-amber-50 text-amber-900"
-                : "border-rose-200 bg-rose-50 text-rose-900"
+                ? "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
+                : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
             }`}
           >
             {memo.status === "REVISION_REQUESTED" ? (
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#b4690e]"
+              />
             ) : (
-              <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              <XCircle
+                aria-hidden="true"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#b43c3c]"
+              />
             )}
             <div>
               <div className="font-semibold">
@@ -312,120 +319,120 @@ export function MemoDetailClient({
           </div>
         )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Overview Card matching Image 1 */}
-        <div className="lg:col-span-2 rounded-lg border border-slate-200 bg-white">
-          <div className="border-b border-slate-200 px-6 py-4">
-            <h2 className="text-sm font-semibold text-slate-900">Overview</h2>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
+        {/* Document Overview */}
+        <div className="lg:col-span-2 rounded-lg border border-[#e5e5e0] bg-white">
+          <div className="border-b border-[#e5e5e0] px-6 py-4">
+            <h2 className="text-sm font-semibold text-[#141517]">Overview</h2>
           </div>
 
           <div className="p-6 space-y-6 text-sm">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <div className="text-xs text-slate-500">Nomor Surat</div>
-                <div className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                <div className="text-xs text-[#787d85]">Nomor Surat</div>
+                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
                   {memo.nomorSurat}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Divisi</div>
-                <div className="mt-0.5 font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Divisi</div>
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {memo.divisi}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Cluster</div>
-                <div className="mt-0.5 font-medium text-blue-700">
+                <div className="text-xs text-[#787d85]">Cluster</div>
+                <div className="mt-0.5 font-medium text-[#2e5b74]">
                   {getClusterLabel(memo.cluster)}
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-500">Tanggal Surat</div>
-                <div className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                <div className="text-xs text-[#787d85]">Tanggal Surat</div>
+                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
                   {formatDateId(memo.tanggalSurat)}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Bulan Surat</div>
-                <div className="mt-0.5 font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Bulan Surat</div>
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {getMonthRoman(memo.bulanSurat)}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Tahun Surat</div>
-                <div className="mt-0.5 font-medium text-slate-900 tabular-nums">
+                <div className="text-xs text-[#787d85]">Tahun Surat</div>
+                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
                   {memo.tahunSurat}
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
               <div>
-                <div className="text-xs text-slate-500">Surat Ditujukan Kepada</div>
-                <div className="mt-0.5 font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Surat Ditujukan Kepada</div>
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {memo.suratDitujukan}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Surat Dari</div>
-                <div className="mt-0.5 font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Surat Dari</div>
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {memo.suratDari}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-4 border-t border-slate-100 pt-5">
+            <div className="space-y-4 border-t border-[#efefec] pt-5">
               <div>
-                <div className="text-xs text-slate-500">Perihal Surat</div>
-                <div className="mt-0.5 font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Perihal Surat</div>
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {memo.perihalSurat}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Pengantar</div>
-                <div className="mt-0.5 whitespace-pre-line text-slate-800 leading-relaxed">
+                <div className="text-xs text-[#787d85]">Pengantar</div>
+                <div className="mt-0.5 whitespace-pre-line text-[#141517] leading-relaxed">
                   {memo.pengantar}
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
               <div>
-                <div className="text-xs text-slate-500">Total Biaya</div>
-                <div className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                <div className="text-xs text-[#787d85]">Total Biaya</div>
+                <div className="mt-0.5 font-semibold text-[#141517] tabular-nums">
                   {formatRupiah(memo.totalBiaya)}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Kategori Biaya</div>
-                <div className="mt-0.5 font-medium text-blue-700">
+                <div className="text-xs text-[#787d85]">Kategori Biaya</div>
+                <div className="mt-0.5 font-medium text-[#2e5b74]">
                   {memo.kategoriBiaya}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-4 border-t border-slate-100 pt-5">
+            <div className="space-y-4 border-t border-[#efefec] pt-5">
               <div>
-                <div className="text-xs text-slate-500">Isi/Tujuan</div>
-                <div className="mt-0.5 whitespace-pre-line text-slate-800 leading-relaxed">
+                <div className="text-xs text-[#787d85]">Isi/Tujuan</div>
+                <div className="mt-0.5 whitespace-pre-line text-[#141517] leading-relaxed">
                   {memo.isiTujuan}
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-500">Lampiran</div>
+                <div className="text-xs text-[#787d85]">Lampiran</div>
                 {memo.attachments.length === 0 ? (
-                  <div className="mt-0.5 text-slate-500">Tidak ada lampiran</div>
+                  <div className="mt-0.5 text-[#787d85]">Tidak ada lampiran</div>
                 ) : (
-                  <div className="mt-1 flex flex-wrap gap-2">
+                  <div className="mt-1.5 flex flex-wrap gap-2">
                     {memo.attachments.map((att) => (
                       <a
                         key={att.id}
                         href={`/api/attachments/${att.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-slate-100"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#2e5b74] hover:bg-[#f0f0eb]"
                       >
-                        <Paperclip className="h-3.5 w-3.5" />
+                        <Paperclip aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>{att.fileName}</span>
                       </a>
                     ))}
@@ -433,9 +440,9 @@ export function MemoDetailClient({
                 )}
               </div>
 
-              <div className="border-t border-slate-100 pt-4 text-xs text-slate-500">
+              <div className="border-t border-[#efefec] pt-4 text-xs text-[#575b61]">
                 Pembuat Memo:{" "}
-                <span className="font-medium text-slate-800">
+                <span className="font-medium text-[#141517]">
                   {memo.createdByName}
                 </span>
               </div>
@@ -443,29 +450,31 @@ export function MemoDetailClient({
           </div>
         </div>
 
-        {/* Right Column: Approval Progress & Timeline */}
+        {/* Right: Approval Progress & Timeline */}
         <div className="space-y-6">
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Progres Persetujuan
-            </h2>
+          <div className="rounded-lg border border-[#e5e5e0] bg-white">
+            <div className="border-b border-[#e5e5e0] px-5 py-3.5">
+              <h2 className="text-sm font-semibold text-[#141517]">
+                Progres Persetujuan
+              </h2>
+            </div>
 
-            <div className="space-y-3">
-              <div className="rounded-md border border-slate-200 p-3.5">
+            <div className="divide-y divide-[#efefec]">
+              <div className="p-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-700">
-                    Tahap 1 · {memo.approver1Title}
+                  <span className="text-xs font-semibold text-[#141517]">
+                    Tahap 1: {memo.approver1Title}
                   </span>
                   {memo.approver1ApprovedAt ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
                   ) : (
-                    <Clock className="h-4 w-4 text-slate-400" />
+                    <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
                   )}
                 </div>
-                <div className="mt-1 text-xs text-slate-500">
+                <div className="mt-1 text-xs text-[#575b61]">
                   {memo.approver1Email || "Email belum diisi"}
                 </div>
-                <div className="mt-1.5 text-[11px] font-medium text-slate-700">
+                <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
                   {memo.approver1ApprovedAt
                     ? `Disetujui ${formatDateTimeWita(memo.approver1ApprovedAt)} WITA`
                     : memo.status === "PENDING_APPROVAL_1"
@@ -474,21 +483,21 @@ export function MemoDetailClient({
                 </div>
               </div>
 
-              <div className="rounded-md border border-slate-200 p-3.5">
+              <div className="p-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-700">
-                    Tahap 2 · {memo.approver2Title}
+                  <span className="text-xs font-semibold text-[#141517]">
+                    Tahap 2: {memo.approver2Title}
                   </span>
                   {memo.approver2ApprovedAt ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
                   ) : (
-                    <Clock className="h-4 w-4 text-slate-400" />
+                    <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
                   )}
                 </div>
-                <div className="mt-1 text-xs text-slate-500">
+                <div className="mt-1 text-xs text-[#575b61]">
                   {memo.approver2Email || "Email belum diisi"}
                 </div>
-                <div className="mt-1.5 text-[11px] font-medium text-slate-700">
+                <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
                   {memo.approver2ApprovedAt
                     ? `Disetujui ${formatDateTimeWita(memo.approver2ApprovedAt)} WITA`
                     : memo.status === "PENDING_APPROVAL_2"
@@ -499,26 +508,29 @@ export function MemoDetailClient({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">
+          <div className="rounded-lg border border-[#e5e5e0] bg-white p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-[#141517]">
               Riwayat Aktivitas
             </h2>
 
             {!memo.logs || memo.logs.length === 0 ? (
-              <p className="text-xs text-slate-500">Belum ada riwayat.</p>
+              <p className="text-xs text-[#787d85]">Belum ada riwayat.</p>
             ) : (
-              <ol className="space-y-3 border-l border-slate-200 pl-4">
+              <ol className="space-y-3 border-l border-[#e5e5e0] pl-4">
                 {memo.logs.map((log) => (
                   <li key={log.id} className="relative text-xs">
-                    <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-slate-400" />
-                    <div className="font-semibold text-slate-800">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-[#b8b8ae]"
+                    />
+                    <div className="font-semibold text-[#141517]">
                       {LOG_ACTION_LABELS[log.action] ?? log.action}
                     </div>
-                    <div className="text-[11px] text-slate-500">
-                      {log.actorName} · {formatDateTimeWita(log.createdAt)} WITA
+                    <div className="text-[11px] text-[#787d85]">
+                      {log.actorName} — {formatDateTimeWita(log.createdAt)} WITA
                     </div>
                     {log.note && (
-                      <p className="mt-1 text-slate-600 leading-relaxed">
+                      <p className="mt-1 text-[#575b61] leading-relaxed">
                         {log.note}
                       </p>
                     )}

@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   CheckCircle2,
   ExternalLink,
-  FileText,
   Paperclip,
   RotateCcw,
   XCircle,
@@ -112,30 +111,31 @@ export function ApprovalActionClient({
     const copy = labelMap[doneResult.action];
 
     return (
-      <div className="min-h-screen bg-[#f8fafc] px-4 py-12">
-        <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center shadow-xs">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-6 w-6" />
+      <div className="min-h-screen bg-[#f6f6f4] px-4 py-12">
+        <div className="mx-auto max-w-lg rounded-lg border border-[#e5e5e0] bg-white p-8 text-center">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#edf7f2] text-[#17573e]">
+            <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-            {companyName}
-          </p>
-          <h1 className="mt-1 text-lg font-semibold text-slate-900">
+          <p className="text-xs font-medium text-[#787d85]">{companyName}</p>
+          <h1 className="mt-1 text-lg font-semibold text-[#141517]">
             {copy.title}
           </h1>
-          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+          <p className="mt-2 text-sm text-[#575b61] leading-relaxed">
             {copy.desc}
           </p>
-          <div className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            Nomor Memo: <strong className="text-slate-900">{memo.nomorSurat}</strong>
+          <div className="mt-5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs text-[#575b61]">
+            Nomor Memo:{" "}
+            <strong className="font-semibold text-[#141517] tabular-nums">
+              {memo.nomorSurat}
+            </strong>
           </div>
 
           {doneResult.nextStepDevUrl && (
-            <div className="mt-5 rounded-md border border-sky-200 bg-sky-50 p-3 text-left text-xs text-sky-900">
-              <div className="font-semibold">Mode Uji Lokal · Link Atasan 2:</div>
+            <div className="mt-5 rounded-md border border-[#d3e2ea] bg-[#eef4f7] p-3 text-left text-xs text-[#244a5f]">
+              <div className="font-semibold">Mode Uji Lokal: Link Atasan 2</div>
               <Link
                 href={doneResult.nextStepDevUrl}
-                className="mt-1 inline-block font-mono text-blue-700 underline break-all"
+                className="mt-1 inline-block font-mono text-[#2e5b74] underline break-all"
               >
                 {doneResult.nextStepDevUrl}
               </Link>
@@ -147,35 +147,28 @@ export function ApprovalActionClient({
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] px-4 py-8 sm:py-10">
+    <div className="min-h-screen bg-[#f6f6f4] px-4 py-8 sm:py-10">
       <div className="mx-auto max-w-3xl space-y-6">
-        <header className="rounded-lg border border-slate-200 bg-white p-6">
+        <header className="rounded-lg border border-[#e5e5e0] bg-white p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-800 text-white">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-500">
-                  {companyName}
-                </p>
-                <h1 className="text-base font-semibold text-slate-900">
-                  Konfirmasi Persetujuan Memo Internal
-                </h1>
-              </div>
+            <div>
+              <p className="text-xs font-medium text-[#575b61]">{companyName}</p>
+              <h1 className="mt-0.5 text-lg font-semibold tracking-tight text-[#141517]">
+                Konfirmasi Persetujuan Memo Internal
+              </h1>
             </div>
-            <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800">
-              Tahap {step} dari 2 · {approverTitle}
+            <span className="inline-flex items-center rounded-full border border-[#d3e2ea] bg-[#eef4f7] px-3 py-1 text-xs font-medium text-[#244a5f]">
+              Tahap {step} dari 2: {approverTitle}
             </span>
           </div>
         </header>
 
-        {/* Memo Overview */}
-        <section className="rounded-lg border border-slate-200 bg-white p-6 space-y-5 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        {/* Memo Summary */}
+        <section className="rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#efefec] pb-3.5">
             <div>
-              <div className="text-xs text-slate-500">Nomor Surat</div>
-              <div className="font-semibold text-slate-900 tabular-nums">
+              <div className="text-xs text-[#787d85]">Nomor Surat</div>
+              <div className="font-semibold text-[#141517] tabular-nums">
                 {memo.nomorSurat}
               </div>
             </div>
@@ -183,82 +176,82 @@ export function ApprovalActionClient({
               href={`/api/memos/${memo.id}/pdf?token=${encodeURIComponent(token)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
               Lihat Format PDF
             </a>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <div className="text-xs text-slate-500">Tanggal Surat</div>
-              <div className="font-medium text-slate-900 tabular-nums">
+              <div className="text-xs text-[#787d85]">Tanggal Surat</div>
+              <div className="font-medium text-[#141517] tabular-nums">
                 {formatDateId(memo.tanggalSurat)}
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500">Cluster / Divisi</div>
-              <div className="font-medium text-slate-900">
-                {getClusterLabel(memo.cluster)} · {memo.divisi}
+              <div className="text-xs text-[#787d85]">Cluster dan Divisi</div>
+              <div className="font-medium text-[#2e5b74]">
+                {getClusterLabel(memo.cluster)} ({memo.divisi})
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500">Surat Ditujukan Kepada</div>
-              <div className="font-medium text-slate-900">
+              <div className="text-xs text-[#787d85]">Surat Ditujukan Kepada</div>
+              <div className="font-medium text-[#141517]">
                 {memo.suratDitujukan}
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500">Surat Dari</div>
-              <div className="font-medium text-slate-900">{memo.suratDari}</div>
+              <div className="text-xs text-[#787d85]">Surat Dari</div>
+              <div className="font-medium text-[#141517]">{memo.suratDari}</div>
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-slate-100 pt-4">
+          <div className="space-y-3 border-t border-[#efefec] pt-4">
             <div>
-              <div className="text-xs text-slate-500">Perihal Surat</div>
-              <div className="font-medium text-slate-900">
+              <div className="text-xs text-[#787d85]">Perihal Surat</div>
+              <div className="font-medium text-[#141517]">
                 {memo.perihalSurat}
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500">Pengantar</div>
-              <div className="whitespace-pre-line text-slate-800 leading-relaxed">
+              <div className="text-xs text-[#787d85]">Pengantar</div>
+              <div className="whitespace-pre-line text-[#141517] leading-relaxed">
                 {memo.pengantar}
               </div>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <div className="text-xs text-slate-500">Kategori Biaya</div>
-                <div className="font-medium text-slate-900">
+                <div className="text-xs text-[#787d85]">Kategori Biaya</div>
+                <div className="font-medium text-[#2e5b74]">
                   {memo.kategoriBiaya}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Total Biaya</div>
-                <div className="font-semibold text-slate-900 tabular-nums">
+                <div className="text-xs text-[#787d85]">Total Biaya</div>
+                <div className="font-semibold text-[#141517] tabular-nums">
                   {formatRupiah(memo.totalBiaya)}
                 </div>
               </div>
             </div>
             <div>
-              <div className="text-xs text-slate-500">Isi / Tujuan</div>
-              <div className="whitespace-pre-line text-slate-800 leading-relaxed">
+              <div className="text-xs text-[#787d85]">Isi / Tujuan</div>
+              <div className="whitespace-pre-line text-[#141517] leading-relaxed">
                 {memo.isiTujuan}
               </div>
             </div>
             {memo.attachments.length > 0 && (
               <div>
-                <div className="text-xs text-slate-500">Lampiran</div>
-                <div className="mt-1 flex flex-wrap gap-2">
+                <div className="text-xs text-[#787d85]">Lampiran</div>
+                <div className="mt-1.5 flex flex-wrap gap-2">
                   {memo.attachments.map((att) => (
                     <a
                       key={att.id}
                       href={`/api/attachments/${att.id}?token=${encodeURIComponent(token)}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-slate-100"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#2e5b74] hover:bg-[#f0f0eb]"
                     >
-                      <Paperclip className="h-3.5 w-3.5" />
+                      <Paperclip aria-hidden="true" className="h-3.5 w-3.5" />
                       <span>{att.fileName}</span>
                     </a>
                   ))}
@@ -271,16 +264,17 @@ export function ApprovalActionClient({
         {/* Decision Form */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-lg border border-slate-200 bg-white p-6 space-y-5"
+          className="rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-5"
         >
-          <h2 className="text-sm font-semibold text-slate-900">
+          <h2 className="text-sm font-semibold text-[#141517]">
             Pilih Keputusan Anda
           </h2>
 
           {error && (
             <div
               role="alert"
-              className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+              aria-live="polite"
+              className="rounded-md border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
             >
               {error}
             </div>
@@ -292,14 +286,14 @@ export function ApprovalActionClient({
               onClick={() => setAction("APPROVE")}
               className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3.5 text-left transition-colors ${
                 action === "APPROVE"
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-900"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-[#1e6f50] bg-[#edf7f2] text-[#17573e]"
+                  : "border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#fafaf8]"
               }`}
             >
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+              <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-[#1e6f50]" />
               <div>
                 <div className="text-xs font-semibold">Setujui (Approve)</div>
-                <div className="text-[11px] opacity-80">Lanjutkan proses</div>
+                <div className="text-[11px] opacity-85">Lanjutkan proses</div>
               </div>
             </button>
 
@@ -308,14 +302,14 @@ export function ApprovalActionClient({
               onClick={() => setAction("REVISION")}
               className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3.5 text-left transition-colors ${
                 action === "REVISION"
-                  ? "border-amber-500 bg-amber-50 text-amber-900"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-[#b4690e] bg-[#fdf6ea] text-[#8f5109]"
+                  : "border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#fafaf8]"
               }`}
             >
-              <RotateCcw className="h-5 w-5 shrink-0 text-amber-600" />
+              <RotateCcw aria-hidden="true" className="h-5 w-5 shrink-0 text-[#b4690e]" />
               <div>
                 <div className="text-xs font-semibold">Minta Revisi</div>
-                <div className="text-[11px] opacity-80">Kembalikan ke HRD</div>
+                <div className="text-[11px] opacity-85">Kembalikan ke HRD</div>
               </div>
             </button>
 
@@ -324,14 +318,14 @@ export function ApprovalActionClient({
               onClick={() => setAction("REJECT")}
               className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3.5 text-left transition-colors ${
                 action === "REJECT"
-                  ? "border-rose-500 bg-rose-50 text-rose-900"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-[#b43c3c] bg-[#fdf0f0] text-[#8f2d2d]"
+                  : "border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#fafaf8]"
               }`}
             >
-              <XCircle className="h-5 w-5 shrink-0 text-rose-600" />
+              <XCircle aria-hidden="true" className="h-5 w-5 shrink-0 text-[#b43c3c]" />
               <div>
                 <div className="text-xs font-semibold">Tolak (Reject)</div>
-                <div className="text-[11px] opacity-80">Hentikan pengajuan</div>
+                <div className="text-[11px] opacity-85">Hentikan pengajuan</div>
               </div>
             </button>
           </div>
@@ -339,7 +333,7 @@ export function ApprovalActionClient({
           <div>
             <label
               htmlFor="approvalNote"
-              className="mb-1.5 block text-xs font-medium text-slate-700"
+              className="mb-1.5 block text-xs font-medium text-[#575b61]"
             >
               Catatan / Alasan{" "}
               {action === "APPROVE" ? "(Opsional)" : "(Wajib diisi)"}
@@ -352,10 +346,10 @@ export function ApprovalActionClient({
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 action === "APPROVE"
-                  ? "Tambahkan catatan singkat jika perlu..."
-                  : "Tuliskan bagian yang perlu direvisi atau alasan penolakan..."
+                  ? "Tambahkan catatan singkat jika perlu…"
+                  : "Tuliskan bagian yang perlu direvisi atau alasan penolakan…"
               }
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
             />
           </div>
 
@@ -364,14 +358,14 @@ export function ApprovalActionClient({
             disabled={submitting}
             className={`w-full cursor-pointer rounded-md px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-60 ${
               action === "APPROVE"
-                ? "bg-emerald-600 hover:bg-emerald-700"
+                ? "bg-[#1e6f50] hover:bg-[#17573e]"
                 : action === "REVISION"
-                  ? "bg-amber-600 hover:bg-amber-700"
-                  : "bg-rose-600 hover:bg-rose-700"
+                  ? "bg-[#b4690e] hover:bg-[#8f5109]"
+                  : "bg-[#b43c3c] hover:bg-[#8f2d2d]"
             }`}
           >
             {submitting
-              ? "Memproses Keputusan..."
+              ? "Memproses Keputusan…"
               : action === "APPROVE"
                 ? "Konfirmasi Setujui Memo"
                 : action === "REVISION"
