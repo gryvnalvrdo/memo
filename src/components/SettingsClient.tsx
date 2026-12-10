@@ -131,7 +131,7 @@ export function SettingsClient({
       if (!res.ok) {
         setPasswordMsg({
           type: "error",
-          text: data.error ?? "Gagal memperbarui password.",
+          text: data.error ?? "Gagal memperbarui kata sandi.",
         });
         return;
       }
@@ -139,7 +139,7 @@ export function SettingsClient({
       setNewPassword("");
       setPasswordMsg({
         type: "success",
-        text: "Password akun HRD berhasil diperbarui.",
+        text: "Kata sandi akun HRD berhasil diperbarui.",
       });
     } catch {
       setPasswordMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
@@ -163,13 +163,13 @@ export function SettingsClient({
       if (!res.ok) {
         setTestMsg({
           type: "error",
-          text: data.error ?? "Gagal mengirim email tes.",
+          text: data.error ?? "Gagal mengirim email uji coba.",
         });
         return;
       }
       setTestMsg({
         type: "success",
-        text: `Email tes berhasil dikirim ke ${testRecipient}.`,
+        text: `Email uji coba berhasil dikirim ke ${testRecipient}.`,
       });
     } catch {
       setTestMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
@@ -185,18 +185,18 @@ export function SettingsClient({
           Pengaturan Sistem
         </h1>
         <p className="mt-1 text-sm text-[#575b61]">
-          Atur kop surat PDF, format nomor otomatis, daftar Atasan 1 dan 2, serta akun HRD.
+          Atur kop surat PDF, format nomor otomatis, daftar Atasan 1 dan 2, serta keamanan akun HRD.
         </p>
       </div>
 
-      {/* Section 1: Kop, Penomoran & Approver */}
+      {/* Bagian 1: Kop, Penomoran & Atasan Bawaan */}
       <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
         <div className="lg:col-span-4 space-y-1.5">
           <h2 className="text-sm font-semibold text-[#141517]">
-            Kop PDF dan Default Approver
+            Kop PDF dan Atasan Bawaan
           </h2>
           <p className="text-xs leading-relaxed text-[#575b61]">
-            Nama perusahaan, penanda tangan pembuat surat, dan kalimat penutup akan tercetak langsung di dokumen PDF Memo Internal.
+            Nama perusahaan, nama pembuat surat, dan kalimat penutup akan tercetak langsung pada dokumen PDF Memo Internal.
           </p>
           <p className="pt-1 text-xs text-[#787d85] tabular-nums">
             Nomor urut berikutnya:{" "}
@@ -214,7 +214,7 @@ export function SettingsClient({
             <div
               role="status"
               aria-live="polite"
-              className={`rounded-md border px-3.5 py-2.5 text-xs ${
+              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                 settingsMsg.type === "success"
                   ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
                   : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
@@ -238,7 +238,7 @@ export function SettingsClient({
                 required
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -255,7 +255,7 @@ export function SettingsClient({
                 required
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -264,7 +264,7 @@ export function SettingsClient({
                 htmlFor="memoPrefix"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Prefix Kode Nomor Surat
+                Kode Awalan Nomor Surat
               </label>
               <input
                 id="memoPrefix"
@@ -272,7 +272,7 @@ export function SettingsClient({
                 required
                 value={memoPrefix}
                 onChange={(e) => setMemoPrefix(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -281,7 +281,7 @@ export function SettingsClient({
                 htmlFor="defaultDivision"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Divisi Default
+                Divisi Bawaan
               </label>
               <input
                 id="defaultDivision"
@@ -289,7 +289,7 @@ export function SettingsClient({
                 required
                 value={defaultDivision}
                 onChange={(e) => setDefaultDivision(e.target.value.toUpperCase())}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
           </div>
@@ -300,7 +300,7 @@ export function SettingsClient({
                 htmlFor="approver1Title"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Jabatan Default Atasan 1
+                Jabatan Bawaan Atasan 1
               </label>
               <input
                 id="approver1Title"
@@ -308,7 +308,7 @@ export function SettingsClient({
                 required
                 value={approver1Title}
                 onChange={(e) => setApprover1Title(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -317,7 +317,7 @@ export function SettingsClient({
                 htmlFor="approver1Email"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Email Gmail Default Atasan 1
+                Email Gmail Bawaan Atasan 1
               </label>
               <input
                 id="approver1Email"
@@ -326,7 +326,7 @@ export function SettingsClient({
                 value={approver1Email}
                 onChange={(e) => setApprover1Email(e.target.value)}
                 placeholder="atasan1@gmail.com…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -335,7 +335,7 @@ export function SettingsClient({
                 htmlFor="approver2Title"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Jabatan Default Atasan 2
+                Jabatan Bawaan Atasan 2
               </label>
               <input
                 id="approver2Title"
@@ -343,7 +343,7 @@ export function SettingsClient({
                 required
                 value={approver2Title}
                 onChange={(e) => setApprover2Title(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
 
@@ -352,7 +352,7 @@ export function SettingsClient({
                 htmlFor="approver2Email"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Email Gmail Default Atasan 2
+                Email Gmail Bawaan Atasan 2
               </label>
               <input
                 id="approver2Email"
@@ -361,7 +361,7 @@ export function SettingsClient({
                 value={approver2Email}
                 onChange={(e) => setApprover2Email(e.target.value)}
                 placeholder="atasan2@gmail.com…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
           </div>
@@ -379,7 +379,7 @@ export function SettingsClient({
               required
               value={closingText}
               onChange={(e) => setClosingText(e.target.value)}
-              className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+              className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
             />
           </div>
 
@@ -387,7 +387,7 @@ export function SettingsClient({
             <button
               type="submit"
               disabled={savingSettings}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
             >
               <Save aria-hidden="true" className="h-4 w-4" />
               {savingSettings ? "Menyimpan…" : "Simpan Pengaturan"}
@@ -396,7 +396,7 @@ export function SettingsClient({
         </form>
       </div>
 
-      {/* Section 2: Gmail SMTP */}
+      {/* Bagian 2: Pengiriman Email Otomatis */}
       <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
         <div className="lg:col-span-4 space-y-1.5">
           <div className="flex items-center gap-2">
@@ -414,7 +414,7 @@ export function SettingsClient({
         <div className="lg:col-span-8 rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#575b61]">
-              Status Koneksi Gmail SMTP
+              Status Koneksi SMTP Gmail
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
@@ -438,7 +438,7 @@ export function SettingsClient({
             <div
               role="status"
               aria-live="polite"
-              className={`rounded-md border px-3.5 py-2.5 text-xs ${
+              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                 testMsg.type === "success"
                   ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
                   : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
@@ -455,23 +455,23 @@ export function SettingsClient({
               required
               value={testRecipient}
               onChange={(e) => setTestRecipient(e.target.value)}
-              placeholder="Masukkan email penerima tes…"
-              aria-label="Email penerima tes"
-              className="flex-1 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+              placeholder="Masukkan email penerima uji coba…"
+              aria-label="Email penerima uji coba"
+              className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
             />
             <button
               type="submit"
               disabled={sendingTest}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
             >
               <Send aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-              {sendingTest ? "Mengirim…" : "Kirim Email Tes"}
+              {sendingTest ? "Mengirim…" : "Kirim Email Uji Coba"}
             </button>
           </form>
         </div>
       </div>
 
-      {/* Section 3: Account Security */}
+      {/* Bagian 3: Keamanan Akun HRD */}
       <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
         <div className="lg:col-span-4 space-y-1.5">
           <div className="flex items-center gap-2">
@@ -481,11 +481,11 @@ export function SettingsClient({
             </h2>
           </div>
           <p className="text-xs leading-relaxed text-[#575b61]">
-            Email login saat ini:{" "}
+            Email masuk saat ini:{" "}
             <strong className="font-medium text-[#141517]">
               {profileEmail}
             </strong>
-            . Ganti password secara berkala untuk menjaga akses portal.
+            . Ganti kata sandi secara berkala untuk menjaga keamanan akun.
           </p>
         </div>
 
@@ -497,7 +497,7 @@ export function SettingsClient({
             <div
               role="status"
               aria-live="polite"
-              className={`rounded-md border px-3.5 py-2.5 text-xs ${
+              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                 passwordMsg.type === "success"
                   ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
                   : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
@@ -513,7 +513,7 @@ export function SettingsClient({
                 htmlFor="currentPassword"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Password Saat Ini
+                Kata Sandi Saat Ini
               </label>
               <input
                 id="currentPassword"
@@ -522,7 +522,7 @@ export function SettingsClient({
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
             <div>
@@ -530,7 +530,7 @@ export function SettingsClient({
                 htmlFor="newPassword"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Password Baru (minimal 8 karakter)
+                Kata Sandi Baru (minimal 8 karakter)
               </label>
               <input
                 id="newPassword"
@@ -540,7 +540,7 @@ export function SettingsClient({
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
             </div>
           </div>
@@ -549,9 +549,9 @@ export function SettingsClient({
             <button
               type="submit"
               disabled={savingPassword}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
             >
-              {savingPassword ? "Memperbarui…" : "Ubah Password"}
+              {savingPassword ? "Memperbarui…" : "Ubah Kata Sandi"}
             </button>
           </div>
         </form>

@@ -5,7 +5,7 @@ export interface CostCategoryOption {
 }
 
 export const COST_CATEGORIES: readonly CostCategoryOption[] = [
-  { code: "", name: "None", value: "None" },
+  { code: "", name: "Tidak Ada", value: "Tidak Ada" },
   { code: "6.1.01.001", name: "Biaya Gaji dan Upah", value: "6.1.01.001 - Biaya Gaji dan Upah" },
   { code: "6.1.01.002", name: "Biaya BPJS ketenagakerjaan", value: "6.1.01.002 - Biaya BPJS ketenagakerjaan" },
   { code: "6.1.01.003", name: "Biaya BPJS Kesehatan", value: "6.1.01.003 - Biaya BPJS Kesehatan" },

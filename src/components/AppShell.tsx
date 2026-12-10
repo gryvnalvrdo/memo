@@ -7,7 +7,7 @@ import {
   Bell,
   CheckCheck,
   FilePlus2,
-  LayoutDashboard,
+  Home,
   LogOut,
   Menu,
   Settings,
@@ -31,15 +31,15 @@ interface AppShellProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/", label: "Beranda", icon: Home },
   { href: "/memos/new", label: "Buat Memo", icon: FilePlus2 },
   { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
 
 function getSectionTitle(pathname: string): string {
-  if (pathname === "/") return "Daftar Memo";
+  if (pathname === "/") return "Beranda";
   if (pathname === "/memos/new") return "Buat Memo Internal";
-  if (pathname.endsWith("/edit")) return "Edit Memo Internal";
+  if (pathname.endsWith("/edit")) return "Ubah Memo Internal";
   if (pathname.startsWith("/memos/")) return "Detail Memo Internal";
   if (pathname.startsWith("/settings")) return "Pengaturan";
   return "Memo Internal";
@@ -84,7 +84,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch {
-      // Ignore transient poll errors
+      // Abaikan gangguan jaringan sementara saat pembaruan berkala
     }
   }, []);
 
@@ -121,7 +121,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           );
         }
       } catch {
-        // Proceed to navigate
+        // Tetap arahkan ke halaman memo
       }
     }
     router.push(`/memos/${item.memoId}`);
@@ -139,7 +139,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       }
     } catch {
-      // Ignore
+      // Abaikan
     }
   }
 
@@ -157,7 +157,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
     <div className="flex min-h-screen bg-[#f6f6f4] text-[#141517]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
       >
         Langsung ke konten utama
       </a>
@@ -178,7 +178,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         <div className="flex h-14 items-center justify-between border-b border-[#e5e5e0] px-5">
           <Link
             href="/"
-            className="flex items-center gap-2 text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] rounded"
+            className="flex items-center gap-2 rounded text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
           >
             <span className="text-sm font-semibold tracking-tight">
               Memo Internal
@@ -190,7 +190,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="cursor-pointer rounded-md p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
+            className="cursor-pointer rounded-lg p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
             aria-label="Tutup menu navigasi"
           >
             <X aria-hidden="true" className="h-4 w-4" />
@@ -211,7 +211,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] ${
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] ${
                   active
                     ? "bg-[#efefec] font-medium text-[#141517]"
                     : "text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517]"
@@ -250,7 +250,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="cursor-pointer rounded-md p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
+              className="cursor-pointer rounded-lg p-1.5 text-[#575b61] hover:bg-[#f6f6f4] lg:hidden"
               aria-label="Buka menu navigasi"
             >
               <Menu aria-hidden="true" className="h-5 w-5" />
@@ -265,7 +265,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
-                className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[#e5e5e0] bg-white text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
+                className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#e5e5e0] bg-white text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
                 aria-label="Notifikasi memo"
                 aria-expanded={notifOpen}
               >
@@ -278,7 +278,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden rounded-lg border border-[#dcdcd6] bg-white shadow-lg">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 overflow-hidden rounded-lg border border-[#dcdcd6] bg-white shadow-[0_10px_30px_-10px_rgba(20,21,23,0.14)]">
                   <div className="flex items-center justify-between border-b border-[#e5e5e0] bg-[#fafaf8] px-4 py-2.5">
                     <span className="text-xs font-semibold text-[#141517]">
                       Notifikasi Aktivitas
@@ -287,7 +287,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                       <button
                         type="button"
                         onClick={markAllRead}
-                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#2e5b74] hover:text-[#1f4154]"
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#141517] underline-offset-2 hover:underline"
                       >
                         <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
                         Tandai semua dibaca
@@ -305,8 +305,8 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                           key={item.id}
                           type="button"
                           onClick={() => markNotificationRead(item)}
-                          className={`w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-[#fafaf8] ${
-                            item.isRead ? "bg-white" : "bg-[#f4f8fa]"
+                          className={`w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-[#f5f5f2] ${
+                            item.isRead ? "bg-white" : "bg-[#fafaf8]"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -314,7 +314,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                               {!item.isRead && (
                                 <span
                                   aria-hidden="true"
-                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2e5b74]"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#18191c]"
                                 />
                               )}
                               <span>{item.title}</span>
@@ -338,7 +338,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
               type="button"
               onClick={handleLogout}
               disabled={loggingOut}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-white px-3 py-1.5 text-xs font-medium text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-white px-3 py-1.5 text-xs font-medium text-[#575b61] transition-colors hover:bg-[#fafaf8] hover:text-[#141517] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
             >
               <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{loggingOut ? "Keluar…" : "Keluar"}</span>

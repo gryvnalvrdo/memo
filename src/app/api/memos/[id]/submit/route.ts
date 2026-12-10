@@ -12,7 +12,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -36,7 +36,7 @@ export async function POST(
     existing.status !== MemoStatus.REVISION_REQUESTED
   ) {
     return NextResponse.json(
-      { error: "Memo tidak berada pada status Draft atau Perlu Revisi." },
+      { error: "Memo tidak berada pada status Draf atau Perlu Revisi." },
       { status: 409 }
     );
   }

@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { CostCategorySelect } from "@/components/CostCategorySelect";
+import { SelectDropdown } from "@/components/SelectDropdown";
 import {
   CLUSTER_OPTIONS,
   MONTH_OPTIONS,
@@ -131,6 +132,25 @@ export function MemoForm({
         tahunSurat || today.getFullYear()
       ),
     [sequenceForPreview, memoPrefix, divisi, bulanSurat, tahunSurat, today]
+  );
+
+  const clusterOptions = useMemo(
+    () =>
+      CLUSTER_OPTIONS.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+      })),
+    []
+  );
+
+  const monthOptions = useMemo(
+    () =>
+      MONTH_OPTIONS.map((m) => ({
+        value: String(m.value),
+        label: m.label.replace(/\s*\([IVX]+\)$/, ""),
+        badge: m.roman,
+      })),
+    []
   );
 
   const ditujukanPreview = formatSuratParty(ditujukanUnit, ditujukanScope);
@@ -261,7 +281,7 @@ export function MemoForm({
           Kembali
         </Link>
         <h1 className="mt-1.5 text-xl font-semibold tracking-tight text-[#141517]">
-          {mode === "create" ? "Buat Memo Internal Baru" : "Edit Memo Internal"}
+          {mode === "create" ? "Buat Memo Internal Baru" : "Ubah Memo Internal"}
         </h1>
       </div>
 
@@ -300,9 +320,8 @@ export function MemoForm({
         onSubmit={handleFormSubmit}
         className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
       >
-        {/* Left: Cohesive Document Form */}
+        {/* Kiri: Formulir Memo */}
         <div className="lg:col-span-8 divide-y divide-[#e5e5e0] rounded-lg border border-[#e5e5e0] bg-white">
-          {/* Identitas & Waktu Surat */}
           <section className="p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-[#141517]">
               Identitas dan Waktu Surat
@@ -322,7 +341,7 @@ export function MemoForm({
                   required
                   value={divisi}
                   onChange={(e) => setDivisi(e.target.value.toUpperCase())}
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                 />
               </div>
 
@@ -333,18 +352,12 @@ export function MemoForm({
                 >
                   Cluster
                 </label>
-                <select
+                <SelectDropdown
                   id="cluster"
                   value={cluster}
-                  onChange={(e) => setCluster(e.target.value)}
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
-                >
-                  {CLUSTER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCluster}
+                  options={clusterOptions}
+                />
               </div>
 
               <div>
@@ -360,7 +373,7 @@ export function MemoForm({
                   required
                   value={tanggalSurat}
                   onChange={(e) => handleTanggalChange(e.target.value)}
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                 />
               </div>
 
@@ -371,18 +384,12 @@ export function MemoForm({
                 >
                   Bulan Surat (1–12)
                 </label>
-                <select
+                <SelectDropdown
                   id="bulanSurat"
-                  value={bulanSurat}
-                  onChange={(e) => setBulanSurat(Number(e.target.value))}
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
-                >
-                  {MONTH_OPTIONS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
+                  value={String(bulanSurat)}
+                  onChange={(val) => setBulanSurat(Number(val))}
+                  options={monthOptions}
+                />
               </div>
 
               <div>
@@ -400,13 +407,12 @@ export function MemoForm({
                   required
                   value={tahunSurat}
                   onChange={(e) => setTahunSurat(Number(e.target.value))}
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                 />
               </div>
             </div>
           </section>
 
-          {/* Tujuan & Pengirim */}
           <section className="p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-[#141517]">
               Tujuan dan Pengirim Surat
@@ -427,18 +433,18 @@ export function MemoForm({
                     required
                     value={ditujukanUnit}
                     onChange={(e) => setDitujukanUnit(e.target.value)}
-                    placeholder="Contoh: FA, Finance, GA…"
-                    className="min-w-0 flex-1 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                    placeholder="Contoh: FA, Keuangan, GA…"
+                    className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                   />
-                  <div className="inline-flex rounded-md border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
                     {SCOPE_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
                         onClick={() => setDitujukanScope(opt.value)}
-                        className={`cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                           ditujukanScope === opt.value
-                            ? "bg-white text-[#141517] border border-[#e5e5e0]"
+                            ? "border border-[#e5e5e0] bg-white text-[#141517]"
                             : "text-[#575b61] hover:text-[#141517]"
                         }`}
                       >
@@ -470,17 +476,17 @@ export function MemoForm({
                     value={dariUnit}
                     onChange={(e) => setDariUnit(e.target.value)}
                     placeholder="Contoh: HRD…"
-                    className="min-w-0 flex-1 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                    className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                   />
-                  <div className="inline-flex rounded-md border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
                     {SCOPE_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
                         onClick={() => setDariScope(opt.value)}
-                        className={`cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                           dariScope === opt.value
-                            ? "bg-white text-[#141517] border border-[#e5e5e0]"
+                            ? "border border-[#e5e5e0] bg-white text-[#141517]"
                             : "text-[#575b61] hover:text-[#141517]"
                         }`}
                       >
@@ -499,7 +505,6 @@ export function MemoForm({
             </div>
           </section>
 
-          {/* Isi & Kategori Biaya */}
           <section className="p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-[#141517]">
               Detail Isi dan Biaya
@@ -519,7 +524,7 @@ export function MemoForm({
                 value={perihalSurat}
                 onChange={(e) => setPerihalSurat(e.target.value)}
                 placeholder="Contoh: Pengajuan Pembayaran Tagihan Internet XL Home…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
               />
             </div>
 
@@ -537,7 +542,7 @@ export function MemoForm({
                 value={pengantar}
                 onChange={(e) => setPengantar(e.target.value)}
                 placeholder="Contoh: Sehubungan dengan adanya tagihan…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
               />
             </div>
 
@@ -547,7 +552,7 @@ export function MemoForm({
                   htmlFor="kategoriBiaya"
                   className="mb-1.5 block text-xs font-medium text-[#575b61]"
                 >
-                  Kategori Biaya (COA)
+                  Kategori Biaya
                 </label>
                 <CostCategorySelect
                   id="kategoriBiaya"
@@ -573,7 +578,7 @@ export function MemoForm({
                   value={totalBiaya}
                   onChange={(e) => setTotalBiaya(e.target.value)}
                   placeholder="431790"
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                 />
                 {totalBiaya && (
                   <p className="mt-1 text-xs text-[#787d85] tabular-nums">
@@ -597,7 +602,7 @@ export function MemoForm({
                 value={isiTujuan}
                 onChange={(e) => setIsiTujuan(e.target.value)}
                 placeholder="Contoh: Maka dengan ini kami mengajukan permohonan pembayaran…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
               />
             </div>
 
@@ -606,11 +611,11 @@ export function MemoForm({
                 htmlFor="lampiran"
                 className="mb-1.5 block text-xs font-medium text-[#575b61]"
               >
-                Lampiran (PDF, PNG, atau JPG, maksimal 5 MB)
+                Lampiran (PDF, PNG, atau JPG, maks. 5 MB)
               </label>
 
               {existingAttachment && !selectedFile && (
-                <div className="mb-2 flex items-center justify-between rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs">
+                <div className="mb-2 flex items-center justify-between rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs">
                   <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
                     <Paperclip
                       aria-hidden="true"
@@ -635,11 +640,11 @@ export function MemoForm({
               )}
 
               {selectedFile ? (
-                <div className="flex items-center justify-between rounded-md border border-[#d6d6d0] bg-[#fafaf8] px-3 py-2.5 text-xs">
+                <div className="flex items-center justify-between rounded-lg border border-[#d6d6d0] bg-[#fafaf8] px-3 py-2.5 text-xs">
                   <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
                     <Paperclip
                       aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-[#2e5b74]"
+                      className="h-3.5 w-3.5 shrink-0 text-[#575b61]"
                     />
                     <span className="truncate font-medium">
                       {selectedFile.name}
@@ -653,16 +658,16 @@ export function MemoForm({
                     onClick={() => setSelectedFile(null)}
                     className="cursor-pointer text-xs font-medium text-[#8f2d2d] hover:underline"
                   >
-                    Ganti / Hapus
+                    Ubah / Hapus
                   </button>
                 </div>
               ) : (
                 <label
                   htmlFor="lampiran"
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-[#d4d4cc] bg-[#fafaf8] px-4 py-4 text-xs text-[#575b61] transition-colors hover:border-[#b8b8ae] hover:bg-[#f3f3ef]"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#d4d4cc] bg-[#fafaf8] px-4 py-4 text-xs text-[#575b61] transition-colors hover:border-[#b8b8ae] hover:bg-[#f3f3ef]"
                 >
                   <FileUp aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
-                  <span>Klik untuk memilih file lampiran (opsional)</span>
+                  <span>Klik untuk memilih berkas lampiran (opsional)</span>
                   <input
                     id="lampiran"
                     type="file"
@@ -678,7 +683,6 @@ export function MemoForm({
             </div>
           </section>
 
-          {/* Tujuan Persetujuan */}
           <section className="p-5 sm:p-6 space-y-4">
             <h2 className="text-sm font-semibold text-[#141517]">
               Tujuan Persetujuan Atasan
@@ -702,7 +706,7 @@ export function MemoForm({
                     required
                     value={approver1Title}
                     onChange={(e) => setApprover1Title(e.target.value)}
-                    className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -719,7 +723,7 @@ export function MemoForm({
                     value={approver1Email}
                     onChange={(e) => setApprover1Email(e.target.value)}
                     placeholder="atasan1@gmail.com…"
-                    className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
               </div>
@@ -741,7 +745,7 @@ export function MemoForm({
                     required
                     value={approver2Title}
                     onChange={(e) => setApprover2Title(e.target.value)}
-                    className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -758,7 +762,7 @@ export function MemoForm({
                     value={approver2Email}
                     onChange={(e) => setApprover2Email(e.target.value)}
                     placeholder="atasan2@gmail.com…"
-                    className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
               </div>
@@ -770,18 +774,18 @@ export function MemoForm({
               type="button"
               disabled={submittingAction !== null}
               onClick={() => submitForm(false)}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] transition-colors hover:bg-[#f3f3ef] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] transition-colors hover:bg-[#f3f3ef] disabled:opacity-60"
             >
               <Save aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
               {submittingAction === "draft"
                 ? "Menyimpan…"
-                : "Simpan sebagai Draft"}
+                : "Simpan sebagai Draf"}
             </button>
 
             <button
               type="submit"
               disabled={submittingAction !== null}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-[#18191c] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#18191c] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] disabled:opacity-60"
             >
               <Send aria-hidden="true" className="h-4 w-4" />
               {submittingAction === "submit"
@@ -793,11 +797,11 @@ export function MemoForm({
           </div>
         </div>
 
-        {/* Right: Sticky Live Summary */}
+        {/* Kanan: Ringkasan Langsung */}
         <aside className="lg:col-span-4 lg:sticky lg:top-20 rounded-lg border border-[#e5e5e0] bg-white p-5 space-y-4">
           <div className="border-b border-[#e5e5e0] pb-3">
             <div className="text-xs font-medium text-[#575b61]">
-              Nomor Surat Otomatis
+              Ringkasan Langsung — Nomor Surat
             </div>
             <div className="mt-1 text-base font-semibold text-[#141517] tabular-nums">
               {nomorPreview}
@@ -806,14 +810,14 @@ export function MemoForm({
 
           <dl className="space-y-3 text-xs">
             <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Tanggal / Bulan</dt>
+              <dt className="text-[#575b61]">Tanggal dan Bulan</dt>
               <dd className="text-right font-medium text-[#141517] tabular-nums">
                 {formatDateId(tanggalSurat)} ({getMonthRoman(bulanSurat)})
               </dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-[#575b61]">Cluster</dt>
-              <dd className="text-right font-medium text-[#2e5b74]">
+              <dd className="text-right font-medium text-[#141517]">
                 {getClusterLabel(cluster)}
               </dd>
             </div>
@@ -831,7 +835,7 @@ export function MemoForm({
             </div>
             <div className="border-t border-[#efefec] pt-3">
               <dt className="text-[#575b61]">Kategori Biaya</dt>
-              <dd className="mt-0.5 font-medium text-[#2e5b74] break-words">
+              <dd className="mt-0.5 font-medium text-[#141517] break-words">
                 {kategoriBiaya || "Belum dipilih"}
               </dd>
             </div>

@@ -116,7 +116,7 @@ export async function POST(
   context: { params: Promise<{ token: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const ip = getClientIp(request);
@@ -137,7 +137,7 @@ export async function POST(
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Format data permintaan tidak valid." }, { status: 400 });
   }
 
   const parsed = approvalActionSchema.safeParse(body);
@@ -382,8 +382,8 @@ export async function POST(
         actorEmail: txResult.memo.approver1Email,
         action: fyiResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
         note: fyiResult.sent
-          ? `Email FYI terkirim ke Atasan 1 (${txResult.memo.approver1Email}) terkait keputusan Atasan 2.`
-          : `Email FYI ke Atasan 1 tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
+          ? `Email pemberitahuan terkirim ke Atasan 1 (${txResult.memo.approver1Email}) terkait keputusan Atasan 2.`
+          : `Email pemberitahuan ke Atasan 1 tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
       },
     });
   }

@@ -7,7 +7,7 @@ import { loginSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const ip = getClientIp(request);
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Format data permintaan tidak valid." }, { status: 400 });
   }
 
   const parsed = loginSchema.safeParse(body);
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
 
   if (!user || !user.isActive) {
     return NextResponse.json(
-      { error: "Email atau password salah." },
+      { error: "Email atau kata sandi salah." },
       { status: 401 }
     );
   }
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   const passwordValid = await bcrypt.compare(parsed.data.password, user.passwordHash);
   if (!passwordValid) {
     return NextResponse.json(
-      { error: "Email atau password salah." },
+      { error: "Email atau kata sandi salah." },
       { status: 401 }
     );
   }

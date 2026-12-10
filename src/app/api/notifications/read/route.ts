@@ -11,7 +11,7 @@ const readSchema = z.object({
 
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
 
   const parsed = readSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Data permintaan tidak valid." }, { status: 400 });
   }
 
   if (parsed.data.id) {

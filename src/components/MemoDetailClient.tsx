@@ -128,7 +128,7 @@ export function MemoDetailClient({
   }
 
   async function handleDelete() {
-    if (!confirm("Hapus draft memo ini secara permanen?")) return;
+    if (!confirm("Hapus draf memo ini secara permanen?")) return;
     setBusyAction("delete");
     try {
       const res = await fetch(`/api/memos/${memo.id}`, { method: "DELETE" });
@@ -136,7 +136,7 @@ export function MemoDetailClient({
         const data = await res.json();
         setFeedback({
           type: "error",
-          text: data.error ?? "Gagal menghapus draft memo.",
+          text: data.error ?? "Gagal menghapus draf memo.",
         });
         return;
       }
@@ -164,7 +164,7 @@ export function MemoDetailClient({
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#575b61] hover:text-[#141517]"
           >
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Kembali ke Daftar Memo
+            Kembali ke Beranda
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold tracking-tight text-[#141517] tabular-nums">
@@ -179,14 +179,14 @@ export function MemoDetailClient({
             href={`/api/memos/${memo.id}/pdf`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
           >
             <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
-            Preview PDF
+            Pratinjau PDF
           </a>
           <a
             href={`/api/memos/${memo.id}/pdf?download=1`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
           >
             <FileDown aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
             Unduh PDF
@@ -195,10 +195,10 @@ export function MemoDetailClient({
           {canEdit && (
             <Link
               href={`/memos/${memo.id}/edit`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
             >
               <Edit3 aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
-              Edit Memo
+              Ubah Memo
             </Link>
           )}
 
@@ -207,7 +207,7 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleSubmitToApprover}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
             >
               <Send aria-hidden="true" className="h-3.5 w-3.5" />
               {busyAction === "submit"
@@ -223,7 +223,7 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleRemind}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
             >
               <BellRing aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
               {busyAction === "remind" ? "Mengirim…" : "Kirim Pengingat"}
@@ -235,10 +235,10 @@ export function MemoDetailClient({
               type="button"
               disabled={busyAction !== null}
               onClick={handleDelete}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#f2d0d0] bg-white px-3 py-2 text-xs font-medium text-[#8f2d2d] hover:bg-[#fdf0f0] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f2d0d0] bg-white px-3 py-2 text-xs font-medium text-[#8f2d2d] hover:bg-[#fdf0f0] disabled:opacity-60"
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-              Hapus
+              Hapus Draf
             </button>
           )}
         </div>
@@ -259,28 +259,28 @@ export function MemoDetailClient({
       )}
 
       {devLink && (
-        <div className="rounded-lg border border-[#d3e2ea] bg-[#eef4f7] p-4 text-xs text-[#244a5f]">
+        <div className="rounded-lg border border-[#dcdcd6] bg-[#fafaf8] p-4 text-xs text-[#141517]">
           <div className="font-semibold">
-            Mode Uji Lokal (SMTP Gmail belum diisi di .env.local)
+            Mode Pengujian Lokal (SMTP Gmail belum diisi di .env.local)
           </div>
-          <p className="mt-1">
+          <p className="mt-1 text-[#575b61]">
             Gunakan tautan persetujuan berikut untuk menguji tampilan Atasan secara langsung:
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Link
               href={devLink}
               target="_blank"
-              className="rounded border border-[#d3e2ea] bg-white px-2.5 py-1.5 font-mono text-xs text-[#2e5b74] underline"
+              className="rounded-md border border-[#d6d6d0] bg-white px-2.5 py-1.5 font-mono text-xs text-[#141517] underline underline-offset-2"
             >
               {devLink}
             </Link>
             <button
               type="button"
               onClick={copyDevLink}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#b9d0dd] bg-white px-2.5 py-1.5 font-medium text-[#244a5f] hover:bg-[#f6fafc]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#d6d6d0] bg-white px-2.5 py-1.5 font-medium text-[#141517] hover:bg-[#f2f2ee]"
             >
-              <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-              {copied ? "Tersalin" : "Salin Link"}
+              <Copy aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
+              {copied ? "Tersalin" : "Salin Tautan"}
             </button>
           </div>
         </div>
@@ -320,10 +320,12 @@ export function MemoDetailClient({
         )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
-        {/* Document Overview */}
+        {/* Ringkasan Dokumen */}
         <div className="lg:col-span-2 rounded-lg border border-[#e5e5e0] bg-white">
           <div className="border-b border-[#e5e5e0] px-6 py-4">
-            <h2 className="text-sm font-semibold text-[#141517]">Overview</h2>
+            <h2 className="text-sm font-semibold text-[#141517]">
+              Ringkasan Memo
+            </h2>
           </div>
 
           <div className="p-6 space-y-6 text-sm">
@@ -342,7 +344,7 @@ export function MemoDetailClient({
               </div>
               <div>
                 <div className="text-xs text-[#787d85]">Cluster</div>
-                <div className="mt-0.5 font-medium text-[#2e5b74]">
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {getClusterLabel(memo.cluster)}
                 </div>
               </div>
@@ -406,7 +408,7 @@ export function MemoDetailClient({
               </div>
               <div>
                 <div className="text-xs text-[#787d85]">Kategori Biaya</div>
-                <div className="mt-0.5 font-medium text-[#2e5b74]">
+                <div className="mt-0.5 font-medium text-[#141517]">
                   {memo.kategoriBiaya}
                 </div>
               </div>
@@ -430,9 +432,9 @@ export function MemoDetailClient({
                       <a
                         key={att.id}
                         href={`/api/attachments/${att.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#2e5b74] hover:bg-[#f0f0eb]"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#f0f0eb]"
                       >
-                        <Paperclip aria-hidden="true" className="h-3.5 w-3.5" />
+                        <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
                         <span>{att.fileName}</span>
                       </a>
                     ))}
@@ -450,7 +452,7 @@ export function MemoDetailClient({
           </div>
         </div>
 
-        {/* Right: Approval Progress & Timeline */}
+        {/* Kanan: Progres Persetujuan & Riwayat */}
         <div className="space-y-6">
           <div className="rounded-lg border border-[#e5e5e0] bg-white">
             <div className="border-b border-[#e5e5e0] px-5 py-3.5">

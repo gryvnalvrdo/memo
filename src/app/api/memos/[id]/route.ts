@@ -69,7 +69,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -98,7 +98,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Memo hanya dapat diubah ketika berstatus Draft atau Perlu Revisi.",
+          "Memo hanya dapat diubah ketika berstatus Draf atau Perlu Revisi.",
       },
       { status: 409 }
     );
@@ -202,7 +202,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -223,7 +223,7 @@ export async function DELETE(
 
   if (existing.status !== MemoStatus.DRAFT) {
     return NextResponse.json(
-      { error: "Hanya memo berstatus Draft yang dapat dihapus." },
+      { error: "Hanya memo berstatus Draf yang dapat dihapus." },
       { status: 409 }
     );
   }

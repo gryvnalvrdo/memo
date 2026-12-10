@@ -26,7 +26,7 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Email atau password belum sesuai.");
+        setError(data.error ?? "Email atau kata sandi belum sesuai.");
         return;
       }
 
@@ -55,7 +55,7 @@ export default function LoginPage() {
             Masuk ke Portal HRD
           </h1>
           <p className="mt-1 text-sm text-[#575b61]">
-            Kelola pengajuan memo, pantau persetujuan atasan, dan cetak PDF resmi.
+            Kelola pengajuan memo, pantau persetujuan atasan, dan cetak dokumen PDF resmi.
           </p>
         </div>
 
@@ -64,7 +64,7 @@ export default function LoginPage() {
             <div
               role="alert"
               aria-live="polite"
-              className="mb-5 rounded-md border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
+              className="mb-5 rounded-lg border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
             >
               {error}
             </div>
@@ -76,7 +76,7 @@ export default function LoginPage() {
                 htmlFor="email"
                 className="mb-1.5 block text-xs font-medium text-[#141517]"
               >
-                Email HRD
+                Alamat Email HRD
               </label>
               <input
                 id="email"
@@ -88,7 +88,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="hrd@gmm.local…"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
               />
             </div>
 
@@ -97,7 +97,7 @@ export default function LoginPage() {
                 htmlFor="password"
                 className="mb-1.5 block text-xs font-medium text-[#141517]"
               >
-                Password
+                Kata Sandi
               </label>
               <div className="relative">
                 <input
@@ -108,16 +108,18 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan password…"
-                  className="w-full rounded-md border border-[#d6d6d0] bg-white py-2 pl-3 pr-10 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+                  placeholder="Masukkan kata sandi…"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white py-2 pl-3 pr-10 text-sm text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={
-                    showPassword ? "Sembunyikan password" : "Tampilkan password"
+                    showPassword
+                      ? "Sembunyikan kata sandi"
+                      : "Tampilkan kata sandi"
                   }
-                  className="absolute right-2 top-1.5 cursor-pointer rounded p-1 text-[#787d85] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-[#18191c]"
+                  className="absolute right-2 top-1.5 cursor-pointer rounded-md p-1 text-[#787d85] hover:text-[#141517] focus-visible:outline-2 focus-visible:outline-[#18191c]"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden="true" className="h-4 w-4" />
@@ -131,7 +133,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 w-full cursor-pointer rounded-md bg-[#18191c] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-2 w-full cursor-pointer rounded-lg bg-[#18191c] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Memverifikasi…" : "Masuk"}
             </button>

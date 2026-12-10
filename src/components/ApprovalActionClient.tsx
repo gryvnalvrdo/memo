@@ -90,20 +90,20 @@ export function ApprovalActionClient({
         desc:
           step === 1
             ? "Keputusan Anda telah dicatat. Sistem otomatis mengirimkan permohonan persetujuan ke Atasan 2 dan memberi notifikasi di portal HRD."
-            : "Persetujuan final Anda telah dicatat. Status memo di portal HRD kini Disetujui dan PDF resmi siap dicetak.",
+            : "Persetujuan akhir Anda telah dicatat. Status memo di portal HRD kini Disetujui dan PDF resmi siap dicetak.",
       },
       REVISION: {
         title: "Permintaan Revisi Terkirim",
         desc:
           step === 2
-            ? "Memo dikembalikan ke HRD melalui notifikasi portal, dan email informasi (FYI) beserta catatan Anda telah dikirim ke Atasan 1."
+            ? "Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan 1."
             : "Memo dikembalikan ke HRD melalui notifikasi portal beserta catatan revisi Anda.",
       },
       REJECT: {
         title: "Memo Ditolak",
         desc:
           step === 2
-            ? "Penolakan telah dicatat di portal HRD dan email informasi (FYI) beserta alasan Anda telah dikirim ke Atasan 1."
+            ? "Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan 1."
             : "Penolakan telah dicatat di portal HRD beserta alasan Anda.",
       },
     };
@@ -123,7 +123,7 @@ export function ApprovalActionClient({
           <p className="mt-2 text-sm text-[#575b61] leading-relaxed">
             {copy.desc}
           </p>
-          <div className="mt-5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs text-[#575b61]">
+          <div className="mt-5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs text-[#575b61]">
             Nomor Memo:{" "}
             <strong className="font-semibold text-[#141517] tabular-nums">
               {memo.nomorSurat}
@@ -131,11 +131,13 @@ export function ApprovalActionClient({
           </div>
 
           {doneResult.nextStepDevUrl && (
-            <div className="mt-5 rounded-md border border-[#d3e2ea] bg-[#eef4f7] p-3 text-left text-xs text-[#244a5f]">
-              <div className="font-semibold">Mode Uji Lokal: Link Atasan 2</div>
+            <div className="mt-5 rounded-lg border border-[#dcdcd6] bg-[#fafaf8] p-3 text-left text-xs text-[#141517]">
+              <div className="font-semibold">
+                Mode Pengujian Lokal: Tautan Atasan 2
+              </div>
               <Link
                 href={doneResult.nextStepDevUrl}
-                className="mt-1 inline-block font-mono text-[#2e5b74] underline break-all"
+                className="mt-1 inline-block font-mono text-[#141517] underline break-all"
               >
                 {doneResult.nextStepDevUrl}
               </Link>
@@ -157,13 +159,13 @@ export function ApprovalActionClient({
                 Konfirmasi Persetujuan Memo Internal
               </h1>
             </div>
-            <span className="inline-flex items-center rounded-full border border-[#d3e2ea] bg-[#eef4f7] px-3 py-1 text-xs font-medium text-[#244a5f]">
+            <span className="inline-flex items-center rounded-full border border-[#dcdcd6] bg-[#f4f4f1] px-3 py-1 text-xs font-medium text-[#141517]">
               Tahap {step} dari 2: {approverTitle}
             </span>
           </div>
         </header>
 
-        {/* Memo Summary */}
+        {/* Ringkasan Memo */}
         <section className="rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-5 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#efefec] pb-3.5">
             <div>
@@ -176,7 +178,7 @@ export function ApprovalActionClient({
               href={`/api/memos/${memo.id}/pdf?token=${encodeURIComponent(token)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
             >
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
               Lihat Format PDF
@@ -192,7 +194,7 @@ export function ApprovalActionClient({
             </div>
             <div>
               <div className="text-xs text-[#787d85]">Cluster dan Divisi</div>
-              <div className="font-medium text-[#2e5b74]">
+              <div className="font-medium text-[#141517]">
                 {getClusterLabel(memo.cluster)} ({memo.divisi})
               </div>
             </div>
@@ -224,7 +226,7 @@ export function ApprovalActionClient({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <div className="text-xs text-[#787d85]">Kategori Biaya</div>
-                <div className="font-medium text-[#2e5b74]">
+                <div className="font-medium text-[#141517]">
                   {memo.kategoriBiaya}
                 </div>
               </div>
@@ -249,9 +251,9 @@ export function ApprovalActionClient({
                     <a
                       key={att.id}
                       href={`/api/attachments/${att.id}?token=${encodeURIComponent(token)}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#2e5b74] hover:bg-[#f0f0eb]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#f0f0eb]"
                     >
-                      <Paperclip aria-hidden="true" className="h-3.5 w-3.5" />
+                      <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
                       <span>{att.fileName}</span>
                     </a>
                   ))}
@@ -261,7 +263,7 @@ export function ApprovalActionClient({
           </div>
         </section>
 
-        {/* Decision Form */}
+        {/* Formulir Keputusan */}
         <form
           onSubmit={handleSubmit}
           className="rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-5"
@@ -274,7 +276,7 @@ export function ApprovalActionClient({
             <div
               role="alert"
               aria-live="polite"
-              className="rounded-md border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
+              className="rounded-lg border border-[#f2d0d0] bg-[#fdf0f0] px-3.5 py-2.5 text-xs text-[#8f2d2d]"
             >
               {error}
             </div>
@@ -292,7 +294,7 @@ export function ApprovalActionClient({
             >
               <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-[#1e6f50]" />
               <div>
-                <div className="text-xs font-semibold">Setujui (Approve)</div>
+                <div className="text-xs font-semibold">Setujui</div>
                 <div className="text-[11px] opacity-85">Lanjutkan proses</div>
               </div>
             </button>
@@ -324,7 +326,7 @@ export function ApprovalActionClient({
             >
               <XCircle aria-hidden="true" className="h-5 w-5 shrink-0 text-[#b43c3c]" />
               <div>
-                <div className="text-xs font-semibold">Tolak (Reject)</div>
+                <div className="text-xs font-semibold">Tolak</div>
                 <div className="text-[11px] opacity-85">Hentikan pengajuan</div>
               </div>
             </button>
@@ -335,7 +337,7 @@ export function ApprovalActionClient({
               htmlFor="approvalNote"
               className="mb-1.5 block text-xs font-medium text-[#575b61]"
             >
-              Catatan / Alasan{" "}
+              Catatan atau Alasan{" "}
               {action === "APPROVE" ? "(Opsional)" : "(Wajib diisi)"}
             </label>
             <textarea
@@ -346,22 +348,22 @@ export function ApprovalActionClient({
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 action === "APPROVE"
-                  ? "Tambahkan catatan singkat jika perlu…"
+                  ? "Tambahkan catatan singkat jika diperlukan…"
                   : "Tuliskan bagian yang perlu direvisi atau alasan penolakan…"
               }
-              className="w-full rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/15"
+              className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className={`w-full cursor-pointer rounded-md px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-60 ${
+            className={`w-full cursor-pointer rounded-lg px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-60 ${
               action === "APPROVE"
                 ? "bg-[#1e6f50] hover:bg-[#17573e]"
                 : action === "REVISION"
                   ? "bg-[#b4690e] hover:bg-[#8f5109]"
-                  : "bg-[#b43c3c] hover:bg-[#8f2d2d]"
+                  : "bg-[#992f2f] hover:bg-[#7d2525]"
             }`}
           >
             {submitting

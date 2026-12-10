@@ -163,17 +163,19 @@ export function CostCategorySelect({
         aria-haspopup="listbox"
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleKeyDown}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-[#d6d6d0] bg-white px-3 py-2 text-left text-sm text-[#141517] transition-colors hover:border-[#b8b8b0] focus-visible:border-[#18191c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191c]/15"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-left text-sm text-[#141517] transition-colors hover:border-[#b5b5ac] focus-visible:border-[#18191c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191c]/12"
       >
-        <span className="min-w-0 flex-1 truncate">
+        <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
           {selectedOption ? (
             selectedOption.code ? (
-              <span>
-                <span className="font-mono text-xs text-[#2e5b74] mr-1.5 tabular-nums">
+              <>
+                <span className="shrink-0 rounded bg-[#f2f2ee] px-1.5 py-0.5 text-[11px] font-medium text-[#575b61] tabular-nums">
                   {selectedOption.code}
                 </span>
-                <span className="text-[#141517]">- {selectedOption.name}</span>
-              </span>
+                <span className="truncate text-[#141517]">
+                  {selectedOption.name}
+                </span>
+              </>
             ) : (
               <span className="text-[#575b61]">{selectedOption.name}</span>
             )
@@ -190,9 +192,12 @@ export function CostCategorySelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-md border border-[#dcdcd6] bg-white shadow-lg">
+        <div className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-lg border border-[#dcdcd6] bg-white shadow-[0_10px_30px_-10px_rgba(20,21,23,0.14)]">
           <div className="flex items-center gap-2 border-b border-[#ecece7] bg-[#fafaf8] px-3 py-2">
-            <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#787d85]" />
+            <Search
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-[#787d85]"
+            />
             <input
               ref={searchInputRef}
               type="text"
@@ -202,10 +207,15 @@ export function CostCategorySelect({
                 setActiveIndex(0);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Cari kode atau nama biaya…"
+              placeholder="Cari kode atau nama kategori biaya…"
               aria-label="Cari kategori biaya"
               className="w-full bg-transparent text-xs text-[#141517] placeholder:text-[#787d85] focus:outline-none"
             />
+            <span className="shrink-0 text-[11px] text-[#787d85] tabular-nums">
+              {query.trim()
+                ? `${filteredOptions.length} cocok`
+                : `${options.length} pilihan`}
+            </span>
             {query && (
               <button
                 type="button"
@@ -214,7 +224,7 @@ export function CostCategorySelect({
                   setActiveIndex(0);
                   searchInputRef.current?.focus();
                 }}
-                aria-label="Hapus pencarian"
+                aria-label="Hapus kata kunci pencarian"
                 className="cursor-pointer rounded p-0.5 text-[#787d85] hover:text-[#141517]"
               >
                 <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -225,11 +235,11 @@ export function CostCategorySelect({
           <div
             id={listboxId}
             role="listbox"
-            className="max-h-72 overflow-y-auto overscroll-contain divide-y divide-[#f2f2ee]"
+            className="max-h-72 overflow-y-auto overscroll-contain p-1 space-y-0.5"
           >
             {filteredOptions.length === 0 ? (
               <div className="px-3.5 py-6 text-center text-xs text-[#787d85]">
-                Tidak ada kategori yang cocok dengan &ldquo;{query}&rdquo;.
+                Tidak ada kategori biaya yang sesuai dengan kata kunci tersebut.
               </div>
             ) : (
               filteredOptions.map((option, idx) => {
@@ -247,21 +257,23 @@ export function CostCategorySelect({
                     aria-selected={isSelected}
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => selectOption(option)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left text-xs transition-colors ${
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
                       isSelected
-                        ? "bg-[#eef4f7] font-medium text-[#1e4356]"
+                        ? "bg-[#f2f2ee] font-medium text-[#141517]"
                         : isActive
-                          ? "bg-[#f6f6f4] text-[#2e5b74]"
-                          : "bg-white text-[#2e5b74] hover:bg-[#f6f6f4]"
+                          ? "bg-[#f7f7f4] text-[#141517]"
+                          : "bg-white text-[#575b61] hover:bg-[#f7f7f4] hover:text-[#141517]"
                     }`}
                   >
-                    <span className="min-w-0 flex-1 truncate">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 truncate">
                       {option.code ? (
                         <>
-                          <span className="font-mono tabular-nums">
+                          <span className="shrink-0 rounded bg-[#ecece7] px-1.5 py-0.5 text-[11px] font-medium text-[#575b61] tabular-nums">
                             {option.code}
-                          </span>{" "}
-                          <span>- {option.name}</span>
+                          </span>
+                          <span className="truncate text-[#141517]">
+                            {option.name}
+                          </span>
                         </>
                       ) : (
                         <span className="text-[#575b61]">{option.name}</span>
@@ -270,7 +282,7 @@ export function CostCategorySelect({
                     {isSelected && (
                       <Check
                         aria-hidden="true"
-                        className="h-3.5 w-3.5 shrink-0 text-[#2e5b74]"
+                        className="h-3.5 w-3.5 shrink-0 text-[#141517]"
                       />
                     )}
                   </button>

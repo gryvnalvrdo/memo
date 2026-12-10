@@ -5,19 +5,19 @@ const STATUS_STYLE_MAP: Record<
   { label: string; dotClass: string; pillClass: string }
 > = {
   DRAFT: {
-    label: "Draft",
+    label: "Draf",
     dotClass: "bg-[#787d85]",
     pillClass: "bg-[#f1f1ed] text-[#575b61] border-[#e2e2dc]",
   },
   PENDING_APPROVAL_1: {
     label: "Menunggu Atasan 1",
-    dotClass: "bg-[#2e5b74]",
-    pillClass: "bg-[#eef4f7] text-[#244a5f] border-[#d3e2ea]",
+    dotClass: "bg-[#575b61]",
+    pillClass: "bg-[#f4f4f1] text-[#2c2e33] border-[#dcdcd6]",
   },
   PENDING_APPROVAL_2: {
     label: "Menunggu Atasan 2",
-    dotClass: "bg-[#435375]",
-    pillClass: "bg-[#eff1f7] text-[#354361] border-[#d6dce9]",
+    dotClass: "bg-[#18191c]",
+    pillClass: "bg-[#ecece8] text-[#141517] border-[#d4d4cc]",
   },
   REVISION_REQUESTED: {
     label: "Perlu Revisi",

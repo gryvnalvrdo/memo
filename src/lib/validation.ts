@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Email tidak valid.").max(160),
-  password: z.string().min(6, "Password minimal 6 karakter.").max(128),
+  password: z.string().min(6, "Kata sandi minimal 6 karakter.").max(128),
 });
 
 export const memoInputSchema = z.object({
@@ -111,8 +111,8 @@ export const approvalActionSchema = z
 
 export const settingsSchema = z.object({
   companyName: z.string().trim().min(2, "Nama perusahaan wajib diisi.").max(160),
-  memoPrefix: z.string().trim().min(2, "Prefix nomor surat wajib diisi.").max(40),
-  defaultDivision: z.string().trim().min(1, "Divisi default wajib diisi.").max(30),
+  memoPrefix: z.string().trim().min(2, "Kode awalan nomor surat wajib diisi.").max(40),
+  defaultDivision: z.string().trim().min(1, "Divisi bawaan wajib diisi.").max(30),
   approver1Title: z.string().trim().min(2, "Jabatan Atasan 1 wajib diisi.").max(120),
   approver1Email: z
     .string()
@@ -136,11 +136,11 @@ export const settingsSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Password saat ini wajib diisi."),
+  currentPassword: z.string().min(1, "Kata sandi saat ini wajib diisi."),
   newPassword: z
     .string()
-    .min(8, "Password baru minimal 8 karakter.")
-    .max(128, "Password baru terlalu panjang."),
+    .min(8, "Kata sandi baru minimal 8 karakter.")
+    .max(128, "Kata sandi baru terlalu panjang."),
 });
 
 export const testEmailSchema = z.object({

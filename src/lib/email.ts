@@ -165,17 +165,17 @@ export async function sendApprovalRequestEmail(params: {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
             ${buildMemoRowsHtml(params.memo)}
           </table>
-          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Pilih tindakan Anda (membuka halaman konfirmasi aman tanpa login):</p>
+          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Pilih tindakan Anda (membuka halaman konfirmasi aman tanpa perlu masuk akun):</p>
           <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
             <tr>
               <td style="padding-right:10px;padding-bottom:8px;">
-                <a href="${approveUrl}" style="display:inline-block;padding:11px 20px;background-color:#059669;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Setujui (Approve)</a>
+                <a href="${approveUrl}" style="display:inline-block;padding:11px 20px;background-color:#1e6f50;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Setujui</a>
               </td>
               <td style="padding-right:10px;padding-bottom:8px;">
-                <a href="${revisionUrl}" style="display:inline-block;padding:11px 20px;background-color:#d97706;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Minta Revisi</a>
+                <a href="${revisionUrl}" style="display:inline-block;padding:11px 20px;background-color:#b4690e;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Minta Revisi</a>
               </td>
               <td style="padding-bottom:8px;">
-                <a href="${rejectUrl}" style="display:inline-block;padding:11px 20px;background-color:#dc2626;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tolak (Reject)</a>
+                <a href="${rejectUrl}" style="display:inline-block;padding:11px 20px;background-color:#992f2f;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tolak</a>
               </td>
             </tr>
           </table>
@@ -231,7 +231,7 @@ export async function sendApprover1FyiEmail(params: {
   const badgeBorder = isRevision ? "#fde68a" : "#fecaca";
   const badgeText = isRevision ? "#92400e" : "#991b1b";
 
-  const subject = `[Info Status] Memo ${params.memo.nomorSurat} ${actionLabel} oleh ${params.approver2Title}`;
+  const subject = `[Pemberitahuan Status] Memo ${params.memo.nomorSurat} ${actionLabel} oleh ${params.approver2Title}`;
 
   const html = `
   <!DOCTYPE html>
@@ -241,7 +241,7 @@ export async function sendApprover1FyiEmail(params: {
       <tr>
         <td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
           <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(params.companyName)}</p>
-          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Pemberitahuan Status Memo Internal (FYI)</h1>
+          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Pemberitahuan Status Memo Internal</h1>
         </td>
       </tr>
       <tr>
@@ -258,7 +258,7 @@ export async function sendApprover1FyiEmail(params: {
             ${buildMemoRowsHtml(params.memo)}
           </table>
           <p style="margin:0;font-size:12px;color:#64748b;">
-            Email ini bersifat informasi (FYI) dan tidak memerlukan tindakan dari Anda saat ini.
+            Email ini bersifat pemberitahuan dan tidak memerlukan tindakan dari Anda saat ini.
           </p>
         </td>
       </tr>
@@ -275,7 +275,7 @@ export async function sendApprover1FyiEmail(params: {
     });
     return { sent: true, skipped: false };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Gagal mengirim email FYI.";
+    const message = error instanceof Error ? error.message : "Gagal mengirim email pemberitahuan.";
     console.error("Email FYI send failed:", message);
     return { sent: false, skipped: false, reason: message };
   }
@@ -299,7 +299,7 @@ export async function sendTestEmail(to: string, companyName: string): Promise<Em
     await transporter.sendMail({
       from: getFromAddress(),
       to,
-      subject: `[Tes Email] Sistem Memo Internal - ${companyName}`,
+      subject: `[Uji Coba Email] Sistem Memo Internal - ${companyName}`,
       html: `
         <div style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
           <h2 style="margin:0 0 8px 0;">Koneksi Gmail SMTP Berhasil</h2>
@@ -310,7 +310,7 @@ export async function sendTestEmail(to: string, companyName: string): Promise<Em
     });
     return { sent: true, skipped: false };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Gagal mengirim email tes.";
+    const message = error instanceof Error ? error.message : "Gagal mengirim email uji coba.";
     return { sent: false, skipped: false, reason: message };
   }
 }

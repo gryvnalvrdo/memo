@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, FileDown, FilePlus2, Search } from "lucide-react";
+import { SelectDropdown } from "@/components/SelectDropdown";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   CLUSTER_OPTIONS,
@@ -46,6 +47,17 @@ export function DashboardClient({
   const [clusterFilter, setClusterFilter] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState(false);
+
+  const clusterFilterOptions = useMemo(
+    () => [
+      { value: "ALL", label: "Semua Cluster" },
+      ...CLUSTER_OPTIONS.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+      })),
+    ],
+    []
+  );
 
   const loadMemos = useCallback(
     async (statusVal: string, clusterVal: string, searchVal: string) => {
@@ -109,22 +121,22 @@ export function DashboardClient({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#141517]">
-            Daftar Memo Internal
+            Beranda Memo Internal
           </h1>
           <p className="mt-1 text-sm text-[#575b61]">
-            Pantau status persetujuan Atasan 1 dan Atasan 2 secara langsung.
+            Pantau pengajuan serta status persetujuan Atasan 1 dan Atasan 2 secara langsung.
           </p>
         </div>
         <Link
           href="/memos/new"
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-[#18191c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2b2d33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
         >
           <FilePlus2 aria-hidden="true" className="h-4 w-4" />
           <span>Buat Memo Baru</span>
         </Link>
       </div>
 
-      {/* Unified Horizontal Metric Strip */}
+      {/* Bilah Metrik Terpadu */}
       <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {metricSegments.map((seg) => {
           const isSelected = statusFilter === seg.key;
@@ -132,9 +144,7 @@ export function DashboardClient({
             <button
               key={seg.key}
               type="button"
-              onClick={() =>
-                setStatusFilter(isSelected ? "ALL" : seg.key)
-              }
+              onClick={() => setStatusFilter(isSelected ? "ALL" : seg.key)}
               className={`cursor-pointer px-5 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#18191c] ${
                 isSelected ? "bg-[#fafaf8]" : "bg-white hover:bg-[#fafaf8]"
               }`}
@@ -144,7 +154,7 @@ export function DashboardClient({
                   {seg.label}
                 </span>
                 {isSelected && (
-                  <span className="text-[11px] font-medium text-[#2e5b74]">
+                  <span className="rounded bg-[#efefec] px-1.5 py-0.5 text-[10px] font-medium text-[#141517]">
                     Aktif
                   </span>
                 )}
@@ -159,10 +169,14 @@ export function DashboardClient({
         })}
       </div>
 
-      {/* Filter Tabs + Table Surface */}
-      <div className="overflow-hidden rounded-lg border border-[#e5e5e0] bg-white">
+      {/* Tab Penyaring & Tabel Memo */}
+      <div className="rounded-lg border border-[#e5e5e0] bg-white">
         <div className="flex flex-col gap-3 border-b border-[#e5e5e0] px-4 pt-2 lg:flex-row lg:items-center lg:justify-between lg:px-5">
-          <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Filter status memo">
+          <div
+            className="flex flex-wrap items-center gap-5"
+            role="tablist"
+            aria-label="Penyaring status memo"
+          >
             {FILTER_TABS.map((tab) => {
               const active = statusFilter === tab.key;
               const badgeCount =
@@ -199,19 +213,14 @@ export function DashboardClient({
           </div>
 
           <div className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center lg:pb-2">
-            <select
-              aria-label="Filter cluster"
+            <SelectDropdown
+              ariaLabel="Saring berdasarkan cluster"
+              size="sm"
               value={clusterFilter}
-              onChange={(e) => setClusterFilter(e.target.value)}
-              className="rounded-md border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs text-[#141517] focus:border-[#18191c] focus:outline-none"
-            >
-              <option value="ALL">Semua Cluster</option>
-              {CLUSTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={setClusterFilter}
+              options={clusterFilterOptions}
+              className="sm:w-44"
+            />
 
             <div className="relative">
               <Search
@@ -224,7 +233,7 @@ export function DashboardClient({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari nomor atau perihal…"
                 aria-label="Cari memo"
-                className="w-full rounded-md border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none sm:w-64"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none sm:w-64"
               />
             </div>
           </div>
@@ -253,7 +262,7 @@ export function DashboardClient({
                           ? "Memuat daftar memo…"
                           : counts.total === 0
                             ? "Belum ada memo internal"
-                            : "Tidak ada memo yang cocok dengan filter"}
+                            : "Tidak ada memo yang cocok dengan pencarian"}
                       </p>
                       <p className="text-xs text-[#575b61]">
                         {counts.total === 0
@@ -264,7 +273,7 @@ export function DashboardClient({
                         <div className="pt-2">
                           <Link
                             href="/memos/new"
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33]"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#18191c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2b2d33]"
                           >
                             <FilePlus2 aria-hidden="true" className="h-3.5 w-3.5" />
                             <span>Buat Memo Pertama</span>
@@ -289,7 +298,7 @@ export function DashboardClient({
                       <td className="px-5 py-3.5 align-top font-medium text-[#141517] whitespace-nowrap tabular-nums">
                         <Link
                           href={`/memos/${memo.id}`}
-                          className="hover:text-[#2e5b74] hover:underline"
+                          className="underline-offset-2 hover:underline"
                         >
                           {memo.nomorSurat}
                         </Link>
@@ -297,7 +306,7 @@ export function DashboardClient({
                       <td className="max-w-xs px-4 py-3.5 align-top">
                         <Link
                           href={`/memos/${memo.id}`}
-                          className="font-medium text-[#141517] hover:text-[#2e5b74] line-clamp-2"
+                          className="font-medium text-[#141517] underline-offset-2 hover:underline line-clamp-2"
                         >
                           {memo.perihalSurat}
                         </Link>
@@ -305,12 +314,12 @@ export function DashboardClient({
                           Dari {memo.suratDari} kepada {memo.suratDitujukan}
                         </div>
                         {isRevision && memo.lastRevisionNote && (
-                          <div className="mt-1.5 rounded border border-[#f2dec0] bg-white px-2.5 py-1.5 text-xs text-[#8f5109] line-clamp-2">
+                          <div className="mt-1.5 rounded-md border border-[#f2dec0] bg-white px-2.5 py-1.5 text-xs text-[#8f5109] line-clamp-2">
                             Catatan {memo.lastRevisionBy ?? "Atasan"}: {memo.lastRevisionNote}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 align-top text-xs font-medium text-[#2e5b74] whitespace-nowrap">
+                      <td className="px-4 py-3.5 align-top text-xs font-medium text-[#141517] whitespace-nowrap">
                         {getClusterLabel(memo.cluster)}
                       </td>
                       <td className="px-4 py-3.5 align-top text-xs text-[#575b61] whitespace-nowrap tabular-nums">
@@ -326,14 +335,14 @@ export function DashboardClient({
                         <div className="inline-flex items-center gap-1.5">
                           <Link
                             href={`/memos/${memo.id}`}
-                            className="inline-flex items-center gap-1 rounded border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
                           >
                             <Eye aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
                             Detail
                           </Link>
                           <a
                             href={`/api/memos/${memo.id}/pdf?download=1`}
-                            className="inline-flex items-center gap-1 rounded border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
                             title="Unduh PDF"
                           >
                             <FileDown aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />

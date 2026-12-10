@@ -7,7 +7,7 @@ import { testEmailSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Format data permintaan tidak valid." }, { status: 400 });
   }
 
   const parsed = testEmailSchema.safeParse(body);

@@ -41,7 +41,7 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
   }
 
   const user = await getSessionUser();
@@ -53,7 +53,7 @@ export async function PATCH(request: NextRequest) {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Format data permintaan tidak valid." }, { status: 400 });
   }
 
   if (body.mode === "password") {
@@ -67,13 +67,13 @@ export async function PATCH(request: NextRequest) {
 
     const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
     if (!dbUser) {
-      return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
+      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
     }
 
     const ok = await bcrypt.compare(parsedPwd.data.currentPassword, dbUser.passwordHash);
     if (!ok) {
       return NextResponse.json(
-        { error: "Password saat ini tidak sesuai." },
+        { error: "Kata sandi saat ini tidak sesuai." },
         { status: 400 }
       );
     }
