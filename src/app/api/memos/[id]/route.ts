@@ -1,0 +1,233 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { Cluster, MemoScope, MemoStatus } from "@prisma/client";
+import { getSessionUser } from "@/lib/auth";
+import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
+import { buildDecimal, parseMemoFormData } from "@/lib/memo-service";
+import { prisma } from "@/lib/prisma";
+import { verifySameOrigin } from "@/lib/security";
+import { serializeMemo, serializeSettings } from "@/lib/serializers";
+
+function parseBigIntId(raw: string): bigint | null {
+  if (!/^\d+$/.test(raw)) return null;
+  try {
+    const val = BigInt(raw);
+    return val > 0n ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const memoId = parseBigIntId(id);
+  if (!memoId) {
+    return NextResponse.json({ error: "ID memo tidak valid." }, { status: 400 });
+  }
+
+  const [memo, settings] = await Promise.all([
+    prisma.memo.findUnique({
+      where: { id: memoId },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
+        logs: {
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    }),
+    prisma.appSetting.findUnique({ where: { id: 1 } }),
+  ]);
+
+  if (!memo) {
+    return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    memo: serializeMemo(memo),
+    settings: settings ? serializeSettings(settings) : null,
+  });
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const memoId = parseBigIntId(id);
+  if (!memoId) {
+    return NextResponse.json({ error: "ID memo tidak valid." }, { status: 400 });
+  }
+
+  const existing = await prisma.memo.findUnique({
+    where: { id: memoId },
+  });
+
+  if (!existing) {
+    return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
+  }
+
+  if (
+    existing.status !== MemoStatus.DRAFT &&
+    existing.status !== MemoStatus.REVISION_REQUESTED
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Memo hanya dapat diubah ketika berstatus Draft atau Perlu Revisi.",
+      },
+      { status: 409 }
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ error: "Format form tidak valid." }, { status: 400 });
+  }
+
+  const parsedResult = await parseMemoFormData(formData);
+  if (!parsedResult.ok) {
+    return NextResponse.json({ error: parsedResult.error }, { status: 400 });
+  }
+
+  const { data, attachment, removeAttachment } = parsedResult.payload;
+
+  const settings = await prisma.appSetting.upsert({
+    where: { id: 1 },
+    update: {},
+    create: { id: 1 },
+  });
+
+  const nomorSurat = formatMemoNumber(
+    existing.sequenceNumber,
+    settings.memoPrefix,
+    data.divisi,
+    data.bulanSurat,
+    data.tahunSurat
+  );
+  const suratDitujukan = formatSuratParty(data.ditujukanUnit, data.ditujukanScope);
+  const suratDari = formatSuratParty(data.dariUnit, data.dariScope);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (removeAttachment || attachment) {
+      await tx.memoAttachment.deleteMany({ where: { memoId } });
+    }
+
+    if (attachment) {
+      await tx.memoAttachment.create({
+        data: {
+          memoId,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          fileSize: attachment.fileSize,
+          data: new Uint8Array(attachment.buffer),
+        },
+      });
+    }
+
+    return tx.memo.update({
+      where: { id: memoId },
+      data: {
+        nomorSurat,
+        divisi: data.divisi.trim().toUpperCase(),
+        cluster: data.cluster as Cluster,
+        tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
+        bulanSurat: data.bulanSurat,
+        tahunSurat: data.tahunSurat,
+        ditujukanUnit: data.ditujukanUnit.trim(),
+        ditujukanScope: data.ditujukanScope as MemoScope,
+        suratDitujukan,
+        dariUnit: data.dariUnit.trim(),
+        dariScope: data.dariScope as MemoScope,
+        suratDari,
+        perihalSurat: data.perihalSurat,
+        pengantar: data.pengantar,
+        kategoriBiaya: data.kategoriBiaya,
+        totalBiaya: buildDecimal(data.totalBiaya),
+        isiTujuan: data.isiTujuan,
+        approver1Title: data.approver1Title,
+        approver1Email: data.approver1Email,
+        approver2Title: data.approver2Title,
+        approver2Email: data.approver2Email,
+      },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
+        logs: {
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+  });
+
+  return NextResponse.json({ memo: serializeMemo(updated) });
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const memoId = parseBigIntId(id);
+  if (!memoId) {
+    return NextResponse.json({ error: "ID memo tidak valid." }, { status: 400 });
+  }
+
+  const existing = await prisma.memo.findUnique({ where: { id: memoId } });
+  if (!existing) {
+    return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
+  }
+
+  if (existing.status !== MemoStatus.DRAFT) {
+    return NextResponse.json(
+      { error: "Hanya memo berstatus Draft yang dapat dihapus." },
+      { status: 409 }
+    );
+  }
+
+  await prisma.memo.delete({ where: { id: memoId } });
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,76 @@
+import bcrypt from "bcryptjs";
+import { NextResponse, type NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { createSessionJwt, setSessionCookie } from "@/lib/auth";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
+import { loginSchema } from "@/lib/validation";
+
+export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Origin tidak diizinkan." }, { status: 403 });
+  }
+
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(`login:${ip}`, 10, 15 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak percobaan login. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+  }
+
+  const parsed = loginSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Input login tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!user || !user.isActive) {
+    return NextResponse.json(
+      { error: "Email atau password salah." },
+      { status: 401 }
+    );
+  }
+
+  const passwordValid = await bcrypt.compare(parsed.data.password, user.passwordHash);
+  if (!passwordValid) {
+    return NextResponse.json(
+      { error: "Email atau password salah." },
+      { status: 401 }
+    );
+  }
+
+  const jwt = await createSessionJwt({
+    userId: user.id.toString(),
+    email: user.email,
+    name: user.name,
+    role: user.role,
+  });
+
+  await setSessionCookie(jwt);
+
+  return NextResponse.json({
+    user: {
+      id: user.id.toString(),
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    },
+  });
+}

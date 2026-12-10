@@ -1,0 +1,64 @@
+import { notFound, redirect } from "next/navigation";
+import { MemoStatus } from "@prisma/client";
+import { MemoForm } from "@/components/MemoForm";
+import { prisma } from "@/lib/prisma";
+import { serializeMemo } from "@/lib/serializers";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditMemoPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  if (!/^\d+$/.test(id)) notFound();
+
+  const [memo, settings] = await Promise.all([
+    prisma.memo.findUnique({
+      where: { id: BigInt(id) },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    }),
+    prisma.appSetting.upsert({
+      where: { id: 1 },
+      update: {},
+      create: { id: 1 },
+    }),
+  ]);
+
+  if (!memo) notFound();
+
+  if (
+    memo.status !== MemoStatus.DRAFT &&
+    memo.status !== MemoStatus.REVISION_REQUESTED
+  ) {
+    redirect(`/memos/${id}`);
+  }
+
+  return (
+    <MemoForm
+      mode="edit"
+      nextSequenceNumber={memo.sequenceNumber}
+      memoPrefix={settings.memoPrefix}
+      defaultDivision={settings.defaultDivision}
+      defaultApprovers={{
+        approver1Title: settings.approver1Title,
+        approver1Email: settings.approver1Email,
+        approver2Title: settings.approver2Title,
+        approver2Email: settings.approver2Email,
+      }}
+      initialMemo={serializeMemo(memo)}
+    />
+  );
+}

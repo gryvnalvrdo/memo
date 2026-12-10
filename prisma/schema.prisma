@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN
+  HRD
+}
+
+enum Cluster {
+  HEAD_OFFICE
+  KOTAMOBAGU
+  BOLANG_MONGONDOW
+}
+
+enum MemoScope {
+  HO
+  CLUSTER
+}
+
+enum MemoStatus {
+  DRAFT
+  PENDING_APPROVAL_1
+  PENDING_APPROVAL_2
+  REVISION_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum LogAction {
+  CREATED
+  SUBMITTED
+  RESUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+  REJECTED
+  REMINDER_SENT
+  EMAIL_SENT
+  EMAIL_FAILED
+}
+
+enum NotificationType {
+  APPROVED_STEP_1
+  APPROVED_FINAL
+  REVISION_REQUESTED
+  REJECTED
+}
+
+model User {
+  id           BigInt   @id @default(autoincrement())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(HRD)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  memos Memo[]
+}
+
+model AppSetting {
+  id              Int      @id @default(1)
+  companyName     String   @default("PT. GMM")
+  memoPrefix      String   @default("MI-GMM")
+  defaultDivision String   @default("HRD")
+  approver1Title  String   @default("SPV HRGA HO")
+  approver1Email  String   @default("")
+  approver2Title  String   @default("Manager HRGA")
+  approver2Email  String   @default("")
+  closingText     String   @default("Apabila di kemudian hari ternyata terdapat kekeliruan dalam Memo Internal ini, maka akan diadakan pembetulan sebagaimana mestinya. Demikian yang dapat saya sampaikan, akan persetujuannya diucapkan terima kasih.")
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+}
+
+model MemoCounter {
+  id         Int @id @default(1)
+  lastNumber Int @default(0)
+}
+
+model Memo {
+  id                  BigInt     @id @default(autoincrement())
+  sequenceNumber      Int        @unique
+  nomorSurat          String     @unique
+  divisi              String
+  cluster             Cluster
+  tanggalSurat        DateTime   @db.Date
+  bulanSurat          Int
+  tahunSurat          Int
+  ditujukanUnit       String
+  ditujukanScope      MemoScope
+  suratDitujukan      String
+  dariUnit            String
+  dariScope           MemoScope
+  suratDari           String
+  perihalSurat        String
+  pengantar           String
+  kategoriBiaya       String
+  totalBiaya          Decimal    @db.Decimal(14, 2)
+  isiTujuan           String
+  status              MemoStatus @default(DRAFT)
+  revisionCount       Int        @default(0)
+  lastRevisionNote    String?
+  lastRevisionBy      String?
+  approver1Title      String
+  approver1Email      String
+  approver1ApprovedAt DateTime?  @db.Timestamptz(6)
+  approver2Title      String
+  approver2Email      String
+  approver2ApprovedAt DateTime?  @db.Timestamptz(6)
+  createdById         BigInt
+  createdByName       String
+  createdAt           DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime   @updatedAt @db.Timestamptz(6)
+
+  createdBy     User             @relation(fields: [createdById], references: [id])
+  attachments   MemoAttachment[]
+  tokens        ApprovalToken[]
+  logs          ApprovalLog[]
+  notifications Notification[]
+
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([createdById])
+  @@index([createdAt(sort: Desc)])
+}
+
+model MemoAttachment {
+  id        BigInt   @id @default(autoincrement())
+  memoId    BigInt
+  fileName  String
+  mimeType  String
+  fileSize  Int
+  data      Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+
+  @@index([memoId])
+}
+
+model ApprovalToken {
+  id            BigInt    @id @default(autoincrement())
+  memoId        BigInt
+  step          Int
+  approverEmail String
+  approverTitle String
+  tokenHash     String    @unique
+  expiresAt     DateTime  @db.Timestamptz(6)
+  usedAt        DateTime? @db.Timestamptz(6)
+  revokedAt     DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+
+  @@index([memoId, step])
+}
+
+model ApprovalLog {
+  id         BigInt    @id @default(autoincrement())
+  memoId     BigInt
+  step       Int?
+  actorName  String
+  actorEmail String?
+  action     LogAction
+  note       String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+
+  @@index([memoId, createdAt])
+}
+
+model Notification {
+  id        BigInt           @id @default(autoincrement())
+  memoId    BigInt
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+
+  @@index([isRead, createdAt(sort: Desc)])
+}

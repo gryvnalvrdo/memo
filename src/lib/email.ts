@@ -1,0 +1,316 @@
+import nodemailer from "nodemailer";
+import {
+  formatDateId,
+  formatDateTimeWita,
+  formatRupiah,
+  getClusterLabel,
+} from "@/lib/constants";
+import { escapeHtml } from "@/lib/security";
+
+export interface EmailSendResult {
+  sent: boolean;
+  skipped: boolean;
+  reason?: string;
+}
+
+export interface EmailMemoSummary {
+  nomorSurat: string;
+  divisi: string;
+  cluster: string;
+  tanggalSurat: Date | string;
+  suratDitujukan: string;
+  suratDari: string;
+  perihalSurat: string;
+  pengantar: string;
+  kategoriBiaya: string;
+  totalBiaya: number | string;
+  isiTujuan: string;
+  createdByName: string;
+  approver1Title: string;
+  approver1ApprovedAt?: Date | string | null;
+  attachmentNames?: string[];
+}
+
+export function isSmtpConfigured(): boolean {
+  return Boolean(
+    process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()
+  );
+}
+
+function getAppBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return "http://localhost:3000";
+  return raw.replace(/\/+$/, "");
+}
+
+function createTransporter() {
+  const user = process.env.GMAIL_USER?.trim();
+  const pass = process.env.GMAIL_APP_PASSWORD?.trim();
+  if (!user || !pass) return null;
+
+  return nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: { user, pass },
+  });
+}
+
+function getFromAddress(): string {
+  const user = process.env.GMAIL_USER?.trim() ?? "";
+  const fromName = (process.env.EMAIL_FROM_NAME?.trim() || "HRD Memo Internal").replace(
+    /["\r\n]/g,
+    ""
+  );
+  return `"${fromName}" <${user}>`;
+}
+
+function buildMemoRowsHtml(memo: EmailMemoSummary): string {
+  const attachmentText =
+    memo.attachmentNames && memo.attachmentNames.length > 0
+      ? memo.attachmentNames.map(escapeHtml).join(", ")
+      : "Tidak ada lampiran";
+
+  const rows: Array<[string, string]> = [
+    ["Nomor Surat", escapeHtml(memo.nomorSurat)],
+    ["Divisi / Cluster", `${escapeHtml(memo.divisi)} / ${escapeHtml(getClusterLabel(memo.cluster))}`],
+    ["Tanggal Surat", escapeHtml(formatDateId(memo.tanggalSurat))],
+    ["Ditujukan Kepada", escapeHtml(memo.suratDitujukan)],
+    ["Surat Dari", escapeHtml(memo.suratDari)],
+    ["Perihal", escapeHtml(memo.perihalSurat)],
+    ["Kategori Biaya", escapeHtml(memo.kategoriBiaya)],
+    ["Total Biaya", escapeHtml(formatRupiah(memo.totalBiaya))],
+    ["Pengantar", escapeHtml(memo.pengantar)],
+    ["Isi / Tujuan", escapeHtml(memo.isiTujuan)],
+    ["Lampiran", attachmentText],
+    ["Pembuat Memo", escapeHtml(memo.createdByName)],
+  ];
+
+  return rows
+    .map(
+      ([label, value]) => `
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;font-size:13px;width:165px;vertical-align:top;font-weight:600;">${label}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;font-size:13px;vertical-align:top;line-height:1.5;">${value}</td>
+        </tr>`
+    )
+    .join("");
+}
+
+export async function sendApprovalRequestEmail(params: {
+  to: string;
+  approverTitle: string;
+  step: 1 | 2;
+  memo: EmailMemoSummary;
+  rawToken: string;
+  companyName: string;
+  isReminder?: boolean;
+  isResubmission?: boolean;
+}): Promise<EmailSendResult> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+    };
+  }
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const approveUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=approve`;
+  const revisionUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=revision`;
+  const rejectUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=reject`;
+
+  const prefixTag = params.isReminder
+    ? "[Pengingat] "
+    : params.isResubmission
+      ? "[Pengajuan Ulang] "
+      : "";
+
+  const subject = `${prefixTag}Persetujuan Memo Internal (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`;
+
+  const step1InfoHtml =
+    params.step === 2 && params.memo.approver1ApprovedAt
+      ? `<div style="margin:0 0 16px 0;padding:10px 14px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;color:#065f46;font-size:13px;">
+           <strong>Status Tahap 1:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver1Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver1ApprovedAt))} WITA.
+         </div>`
+      : "";
+
+  const introNote = params.isReminder
+    ? `Ini adalah pengingat untuk meninjau Memo Internal berikut (Persetujuan Tahap ${params.step} dari 2).`
+    : params.isResubmission
+      ? `Memo Internal berikut telah direvisi oleh HRD dan diajukan kembali untuk persetujuan Anda (Tahap ${params.step} dari 2).`
+      : `Mohon tinjauan dan keputusan Anda untuk Memo Internal berikut (Persetujuan Tahap ${params.step} dari 2).`;
+
+  const html = `
+  <!DOCTYPE html>
+  <html lang="id">
+  <body style="margin:0;padding:24px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <tr>
+        <td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;background-color:#ffffff;">
+          <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(params.companyName)}</p>
+          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Permohonan Persetujuan Memo Internal</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <p style="margin:0 0 12px 0;font-size:14px;color:#0f172a;">Yth. <strong>${escapeHtml(params.approverTitle)}</strong>,</p>
+          <p style="margin:0 0 18px 0;font-size:14px;color:#334155;line-height:1.5;">${escapeHtml(introNote)}</p>
+          ${step1InfoHtml}
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
+            ${buildMemoRowsHtml(params.memo)}
+          </table>
+          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Pilih tindakan Anda (membuka halaman konfirmasi aman tanpa login):</p>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+            <tr>
+              <td style="padding-right:10px;padding-bottom:8px;">
+                <a href="${approveUrl}" style="display:inline-block;padding:11px 20px;background-color:#059669;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Setujui (Approve)</a>
+              </td>
+              <td style="padding-right:10px;padding-bottom:8px;">
+                <a href="${revisionUrl}" style="display:inline-block;padding:11px 20px;background-color:#d97706;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Minta Revisi</a>
+              </td>
+              <td style="padding-bottom:8px;">
+                <a href="${rejectUrl}" style="display:inline-block;padding:11px 20px;background-color:#dc2626;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tolak (Reject)</a>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+            Tautan ini bersifat rahasia, hanya berlaku satu kali, dan otomatis kedaluwarsa dalam 7 hari.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: params.to,
+      subject,
+      html,
+    });
+    return { sent: true, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal mengirim email.";
+    console.error("Email approval send failed:", message);
+    return { sent: false, skipped: false, reason: message };
+  }
+}
+
+export async function sendApprover1FyiEmail(params: {
+  to: string;
+  approver1Title: string;
+  approver2Title: string;
+  action: "REVISION" | "REJECT";
+  note: string;
+  memo: EmailMemoSummary;
+  companyName: string;
+}): Promise<EmailSendResult> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+    };
+  }
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  const isRevision = params.action === "REVISION";
+  const actionLabel = isRevision ? "Diminta Revisi" : "Ditolak";
+  const badgeBg = isRevision ? "#fffbeb" : "#fef2f2";
+  const badgeBorder = isRevision ? "#fde68a" : "#fecaca";
+  const badgeText = isRevision ? "#92400e" : "#991b1b";
+
+  const subject = `[Info Status] Memo ${params.memo.nomorSurat} ${actionLabel} oleh ${params.approver2Title}`;
+
+  const html = `
+  <!DOCTYPE html>
+  <html lang="id">
+  <body style="margin:0;padding:24px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <tr>
+        <td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
+          <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(params.companyName)}</p>
+          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Pemberitahuan Status Memo Internal (FYI)</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <p style="margin:0 0 12px 0;font-size:14px;">Yth. <strong>${escapeHtml(params.approver1Title)}</strong>,</p>
+          <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.5;">
+            Sebagai informasi, Memo Internal yang sebelumnya Anda setujui telah <strong>${escapeHtml(actionLabel)}</strong> oleh <strong>${escapeHtml(params.approver2Title)}</strong> dan dikembalikan ke HRD.
+          </p>
+          <div style="margin:0 0 18px 0;padding:12px 14px;background-color:${badgeBg};border:1px solid ${badgeBorder};border-radius:6px;color:${badgeText};font-size:13px;line-height:1.5;">
+            <strong>Catatan ${escapeHtml(params.approver2Title)}:</strong><br/>
+            ${escapeHtml(params.note)}
+          </div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:16px;">
+            ${buildMemoRowsHtml(params.memo)}
+          </table>
+          <p style="margin:0;font-size:12px;color:#64748b;">
+            Email ini bersifat informasi (FYI) dan tidak memerlukan tindakan dari Anda saat ini.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: params.to,
+      subject,
+      html,
+    });
+    return { sent: true, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal mengirim email FYI.";
+    console.error("Email FYI send failed:", message);
+    return { sent: false, skipped: false, reason: message };
+  }
+}
+
+export async function sendTestEmail(to: string, companyName: string): Promise<EmailSendResult> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "Variabel GMAIL_USER dan GMAIL_APP_PASSWORD belum diisi di .env.local.",
+    };
+  }
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to,
+      subject: `[Tes Email] Sistem Memo Internal - ${companyName}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
+          <h2 style="margin:0 0 8px 0;">Koneksi Gmail SMTP Berhasil</h2>
+          <p style="margin:0;color:#475569;font-size:14px;">
+            Sistem Memo Internal (${escapeHtml(companyName)}) siap mengirim notifikasi persetujuan otomatis.
+          </p>
+        </div>`,
+    });
+    return { sent: true, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal mengirim email tes.";
+    return { sent: false, skipped: false, reason: message };
+  }
+}
