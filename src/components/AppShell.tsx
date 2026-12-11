@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   CheckCheck,
+  Database,
   FilePlus2,
   Home,
   LogOut,
@@ -27,12 +28,15 @@ interface NotificationItem {
 interface AppShellProps {
   userName: string;
   userEmail: string;
+  initialNotifications: NotificationItem[];
+  initialUnreadCount: number;
   children: React.ReactNode;
 }
 
 const NAV_ITEMS = [
   { href: "/", label: "Beranda", icon: Home },
   { href: "/memos/new", label: "Buat Memo", icon: FilePlus2 },
+  { href: "/master-data", label: "Data Master", icon: Database },
   { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
 
@@ -41,6 +45,7 @@ function getSectionTitle(pathname: string): string {
   if (pathname === "/memos/new") return "Buat Memo Internal";
   if (pathname.endsWith("/edit")) return "Ubah Memo Internal";
   if (pathname.startsWith("/memos/")) return "Detail Memo Internal";
+  if (pathname.startsWith("/master-data")) return "Data Master";
   if (pathname.startsWith("/settings")) return "Pengaturan";
   return "Memo Internal";
 }
@@ -63,13 +68,20 @@ function formatRelativeTime(iso: string): string {
   return `${days} hari lalu`;
 }
 
-export function AppShell({ userName, userEmail, children }: AppShellProps) {
+export function AppShell({
+  userName,
+  userEmail,
+  initialNotifications,
+  initialUnreadCount,
+  children,
+}: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] =
+    useState<NotificationItem[]>(initialNotifications);
+  const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const [loggingOut, setLoggingOut] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
 
@@ -77,6 +89,9 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
   const initials = getInitials(userName);
 
   const fetchNotifications = useCallback(async () => {
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      return;
+    }
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
       if (!res.ok) return;
@@ -89,9 +104,17 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
   }, []);
 
   useEffect(() => {
-    fetchNotifications();
-    const timer = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(timer);
+    const timer = setInterval(fetchNotifications, 45000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [fetchNotifications]);
 
   useEffect(() => {
@@ -154,7 +177,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f6f6f4] text-[#141517]">
+    <div className="min-h-screen bg-[#f6f6f4] text-[#141517]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
@@ -170,12 +193,13 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         />
       )}
 
+      {/* Sidebar terkunci penuh tinggi layar tanpa scroll */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-[#e5e5e0] bg-white transition-transform duration-150 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col overflow-hidden overscroll-none border-r border-[#e5e5e0] bg-white transition-transform duration-150 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[#e5e5e0] px-5">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e5e0] px-5">
           <Link
             href="/"
             className="flex items-center gap-2 rounded text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
@@ -197,7 +221,10 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 p-3" aria-label="Navigasi utama">
+        <nav
+          className="flex-1 space-y-0.5 overflow-hidden p-3"
+          aria-label="Navigasi utama"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -224,7 +251,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           })}
         </nav>
 
-        <div className="border-t border-[#e5e5e0] p-4">
+        <div className="shrink-0 border-t border-[#e5e5e0] p-4">
           <div className="flex items-center gap-2.5">
             <span
               aria-hidden="true"
@@ -244,7 +271,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-60">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#e5e5e0] bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button

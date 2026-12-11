@@ -1,0 +1,447 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getSessionUser } from "@/lib/auth";
+import {
+  invalidateAppSettingsCache,
+  invalidateMasterDataCache,
+} from "@/lib/master-data";
+import {
+  buildCostCategoryValue,
+  handleMasterDbError,
+  parseBigIntId,
+  parseMasterEntity,
+  syncDefaultApproverToSettings,
+} from "@/lib/master-data-api";
+import { prisma } from "@/lib/prisma";
+import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import {
+  masterApproverSchema,
+  masterClusterSchema,
+  masterCostCategorySchema,
+  masterScopeSchema,
+  masterUnitSchema,
+} from "@/lib/validation";
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ entity: string; id: string }> }
+) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Tidak terautentikasi." },
+      { status: 401 }
+    );
+  }
+
+  const { entity: rawEntity, id: rawId } = await context.params;
+  const entity = parseMasterEntity(rawEntity);
+  const id = parseBigIntId(rawId);
+  if (!entity || !id) {
+    return NextResponse.json(
+      { error: "Parameter Data Master tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const limit = checkRateLimit(
+    `master:${user.id.toString()}`,
+    60,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak perubahan Data Master. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Format data permintaan tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    if (entity === "clusters") {
+      const existing = await prisma.masterCluster.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Data cluster tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      const parsed = masterClusterSchema.safeParse({
+        name: body.name ?? existing.name,
+        isActive: body.isActive ?? existing.isActive,
+        sortOrder: body.sortOrder ?? existing.sortOrder,
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Data cluster tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      if (existing.isActive && parsed.data.isActive === false) {
+        const activeCount = await prisma.masterCluster.count({
+          where: { isActive: true },
+        });
+        if (activeCount <= 1) {
+          return NextResponse.json(
+            { error: "Minimal harus ada satu pilihan aktif." },
+            { status: 409 }
+          );
+        }
+      }
+
+      const updated = await prisma.masterCluster.update({
+        where: { id },
+        data: {
+          name: parsed.data.name,
+          isActive: parsed.data.isActive ?? existing.isActive,
+          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+        },
+      });
+      invalidateMasterDataCache();
+      return NextResponse.json({
+        item: {
+          id: updated.id.toString(),
+          name: updated.name,
+          isActive: updated.isActive,
+          sortOrder: updated.sortOrder,
+        },
+      });
+    }
+
+    if (entity === "scopes") {
+      const existing = await prisma.masterScope.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Data lingkup tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      const parsed = masterScopeSchema.safeParse({
+        name: body.name ?? existing.name,
+        isActive: body.isActive ?? existing.isActive,
+        sortOrder: body.sortOrder ?? existing.sortOrder,
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Data lingkup tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      if (existing.isActive && parsed.data.isActive === false) {
+        const activeCount = await prisma.masterScope.count({
+          where: { isActive: true },
+        });
+        if (activeCount <= 1) {
+          return NextResponse.json(
+            { error: "Minimal harus ada satu pilihan aktif." },
+            { status: 409 }
+          );
+        }
+      }
+
+      const updated = await prisma.masterScope.update({
+        where: { id },
+        data: {
+          name: parsed.data.name,
+          isActive: parsed.data.isActive ?? existing.isActive,
+          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+        },
+      });
+      invalidateMasterDataCache();
+      return NextResponse.json({
+        item: {
+          id: updated.id.toString(),
+          name: updated.name,
+          isActive: updated.isActive,
+          sortOrder: updated.sortOrder,
+        },
+      });
+    }
+
+    if (entity === "cost-categories") {
+      const existing = await prisma.masterCostCategory.findUnique({
+        where: { id },
+      });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Kategori biaya tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      const parsed = masterCostCategorySchema.safeParse({
+        code: body.code !== undefined ? body.code : existing.code,
+        name: body.name ?? existing.name,
+        isActive: body.isActive ?? existing.isActive,
+        sortOrder: body.sortOrder ?? existing.sortOrder,
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          {
+            error:
+              parsed.error.issues[0]?.message ?? "Data kategori biaya tidak valid.",
+          },
+          { status: 400 }
+        );
+      }
+      const value = buildCostCategoryValue(parsed.data.code, parsed.data.name);
+      const updated = await prisma.masterCostCategory.update({
+        where: { id },
+        data: {
+          code: parsed.data.code,
+          name: parsed.data.name,
+          value,
+          isActive: parsed.data.isActive ?? existing.isActive,
+          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+        },
+      });
+      invalidateMasterDataCache();
+      return NextResponse.json({
+        item: {
+          id: updated.id.toString(),
+          code: updated.code,
+          name: updated.name,
+          value: updated.value,
+          isActive: updated.isActive,
+          sortOrder: updated.sortOrder,
+        },
+      });
+    }
+
+    if (entity === "units") {
+      const existing = await prisma.masterUnit.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Data unit tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      const parsed = masterUnitSchema.safeParse({
+        name: body.name ?? existing.name,
+        kind: body.kind ?? existing.kind,
+        isActive: body.isActive ?? existing.isActive,
+        sortOrder: body.sortOrder ?? existing.sortOrder,
+      });
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Data unit tidak valid." },
+          { status: 400 }
+        );
+      }
+      const updated = await prisma.masterUnit.update({
+        where: { id },
+        data: {
+          name: parsed.data.name,
+          kind: parsed.data.kind,
+          isActive: parsed.data.isActive ?? existing.isActive,
+          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+        },
+      });
+      invalidateMasterDataCache();
+      return NextResponse.json({
+        item: {
+          id: updated.id.toString(),
+          name: updated.name,
+          kind: updated.kind,
+          isActive: updated.isActive,
+          sortOrder: updated.sortOrder,
+        },
+      });
+    }
+
+    // approvers
+    const existing = await prisma.masterApprover.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Data atasan tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+
+    const parsed = masterApproverSchema.safeParse({
+      step: body.step ?? existing.step,
+      title: body.title ?? existing.title,
+      name: body.name !== undefined ? body.name : existing.name,
+      email: body.email !== undefined ? body.email : existing.email,
+      isDefault: body.isDefault ?? existing.isDefault,
+      isActive: body.isActive ?? existing.isActive,
+      sortOrder: body.sortOrder ?? existing.sortOrder,
+    });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Data atasan tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const isDefault = parsed.data.isDefault ?? existing.isDefault;
+    const isActive = isDefault ? true : (parsed.data.isActive ?? existing.isActive);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (isDefault) {
+        await tx.masterApprover.updateMany({
+          where: {
+            step: parsed.data.step,
+            isDefault: true,
+            id: { not: id },
+          },
+          data: { isDefault: false },
+        });
+        await syncDefaultApproverToSettings(
+          tx,
+          parsed.data.step,
+          parsed.data.title,
+          parsed.data.email
+        );
+      }
+
+      return tx.masterApprover.update({
+        where: { id },
+        data: {
+          step: parsed.data.step,
+          title: parsed.data.title,
+          name: parsed.data.name,
+          email: parsed.data.email,
+          isDefault,
+          isActive,
+          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+        },
+      });
+    });
+
+    invalidateMasterDataCache();
+    if (isDefault) invalidateAppSettingsCache();
+
+    return NextResponse.json({
+      item: {
+        id: updated.id.toString(),
+        step: updated.step,
+        title: updated.title,
+        name: updated.name,
+        email: updated.email,
+        isDefault: updated.isDefault,
+        isActive: updated.isActive,
+        sortOrder: updated.sortOrder,
+      },
+    });
+  } catch (error) {
+    return handleMasterDbError(error);
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ entity: string; id: string }> }
+) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Tidak terautentikasi." },
+      { status: 401 }
+    );
+  }
+
+  const { entity: rawEntity, id: rawId } = await context.params;
+  const entity = parseMasterEntity(rawEntity);
+  const id = parseBigIntId(rawId);
+  if (!entity || !id) {
+    return NextResponse.json(
+      { error: "Parameter Data Master tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const limit = checkRateLimit(
+    `master:${user.id.toString()}`,
+    60,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak perubahan Data Master. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  try {
+    if (entity === "clusters") {
+      const existing = await prisma.masterCluster.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Data cluster tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      if (existing.isActive) {
+        const activeCount = await prisma.masterCluster.count({
+          where: { isActive: true },
+        });
+        if (activeCount <= 1) {
+          return NextResponse.json(
+            { error: "Minimal harus ada satu pilihan aktif." },
+            { status: 409 }
+          );
+        }
+      }
+      await prisma.masterCluster.delete({ where: { id } });
+    } else if (entity === "scopes") {
+      const existing = await prisma.masterScope.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Data lingkup tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      if (existing.isActive) {
+        const activeCount = await prisma.masterScope.count({
+          where: { isActive: true },
+        });
+        if (activeCount <= 1) {
+          return NextResponse.json(
+            { error: "Minimal harus ada satu pilihan aktif." },
+            { status: 409 }
+          );
+        }
+      }
+      await prisma.masterScope.delete({ where: { id } });
+    } else if (entity === "cost-categories") {
+      await prisma.masterCostCategory.delete({ where: { id } });
+    } else if (entity === "units") {
+      await prisma.masterUnit.delete({ where: { id } });
+    } else {
+      await prisma.masterApprover.delete({ where: { id } });
+    }
+
+    invalidateMasterDataCache();
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return handleMasterDbError(error);
+  }
+}

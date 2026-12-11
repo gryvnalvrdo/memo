@@ -1,7 +1,13 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, invalidateAuthUserCache } from "@/lib/auth";
 import { isSmtpConfigured } from "@/lib/email";
+import {
+  getAppSettingsCached,
+  getMemoCounterCached,
+  invalidateAppSettingsCache,
+  invalidateMemoCounterCache,
+} from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { verifySameOrigin } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
@@ -13,22 +19,14 @@ export async function GET() {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const [settings, counter] = await Promise.all([
-    prisma.appSetting.upsert({
-      where: { id: 1 },
-      update: {},
-      create: { id: 1 },
-    }),
-    prisma.memoCounter.upsert({
-      where: { id: 1 },
-      update: {},
-      create: { id: 1, lastNumber: 0 },
-    }),
+  const [settings, lastNumber] = await Promise.all([
+    getAppSettingsCached(),
+    getMemoCounterCached(),
   ]);
 
   return NextResponse.json({
-    settings: serializeSettings(settings),
-    nextSequenceNumber: counter.lastNumber + 1,
+    settings,
+    nextSequenceNumber: lastNumber + 1,
     smtpConfigured: isSmtpConfigured(),
     gmailUser: process.env.GMAIL_USER?.trim() || "",
     profile: {
@@ -41,7 +39,10 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
   }
 
   const user = await getSessionUser();
@@ -53,21 +54,27 @@ export async function PATCH(request: NextRequest) {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "Format data permintaan tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Format data permintaan tidak valid." },
+      { status: 400 }
+    );
   }
 
   if (body.mode === "password") {
     const parsedPwd = changePasswordSchema.safeParse(body);
     if (!parsedPwd.success) {
       return NextResponse.json(
-        { error: parsedPwd.error.issues[0]?.message ?? "Input password tidak valid." },
+        { error: parsedPwd.error.issues[0]?.message ?? "Input kata sandi tidak valid." },
         { status: 400 }
       );
     }
 
     const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
     if (!dbUser) {
-      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Pengguna tidak ditemukan." },
+        { status: 404 }
+      );
     }
 
     const ok = await bcrypt.compare(parsedPwd.data.currentPassword, dbUser.passwordHash);
@@ -84,6 +91,8 @@ export async function PATCH(request: NextRequest) {
       data: { passwordHash: newHash },
     });
 
+    invalidateAuthUserCache();
+
     return NextResponse.json({ ok: true });
   }
 
@@ -95,46 +104,87 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  const { profileName, ...settingData } = parsed.data;
+  const { profileName, nextSequenceNumber, ...settingData } = parsed.data;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const savedSettings = await tx.appSetting.upsert({
-      where: { id: 1 },
-      update: {
-        companyName: settingData.companyName,
-        memoPrefix: settingData.memoPrefix,
-        defaultDivision: settingData.defaultDivision.toUpperCase(),
-        approver1Title: settingData.approver1Title,
-        approver1Email: settingData.approver1Email,
-        approver2Title: settingData.approver2Title,
-        approver2Email: settingData.approver2Email,
-        closingText: settingData.closingText,
-      },
-      create: {
-        id: 1,
-        companyName: settingData.companyName,
-        memoPrefix: settingData.memoPrefix,
-        defaultDivision: settingData.defaultDivision.toUpperCase(),
-        approver1Title: settingData.approver1Title,
-        approver1Email: settingData.approver1Email,
-        approver2Title: settingData.approver2Title,
-        approver2Email: settingData.approver2Email,
-        closingText: settingData.closingText,
-      },
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      let updatedNextSeq: number | undefined;
+
+      if (nextSequenceNumber !== undefined) {
+        const agg = await tx.memo.aggregate({
+          _max: { sequenceNumber: true },
+        });
+        const maxExisting = agg._max.sequenceNumber ?? 0;
+        if (nextSequenceNumber <= maxExisting) {
+          throw new Error(
+            `SEQ_TOO_LOW:Nomor urut berikutnya harus lebih besar dari nomor memo terakhir yang sudah ada (${maxExisting}).`
+          );
+        }
+        await tx.memoCounter.upsert({
+          where: { id: 1 },
+          update: { lastNumber: nextSequenceNumber - 1 },
+          create: { id: 1, lastNumber: nextSequenceNumber - 1 },
+        });
+        updatedNextSeq = nextSequenceNumber;
+      }
+
+      const savedSettings = await tx.appSetting.upsert({
+        where: { id: 1 },
+        update: {
+          companyName: settingData.companyName,
+          memoPrefix: settingData.memoPrefix,
+          defaultDivision: settingData.defaultDivision.toUpperCase(),
+          approver1Title: settingData.approver1Title,
+          approver1Email: settingData.approver1Email,
+          approver2Title: settingData.approver2Title,
+          approver2Email: settingData.approver2Email,
+          closingText: settingData.closingText,
+        },
+        create: {
+          id: 1,
+          companyName: settingData.companyName,
+          memoPrefix: settingData.memoPrefix,
+          defaultDivision: settingData.defaultDivision.toUpperCase(),
+          approver1Title: settingData.approver1Title,
+          approver1Email: settingData.approver1Email,
+          approver2Title: settingData.approver2Title,
+          approver2Email: settingData.approver2Email,
+          closingText: settingData.closingText,
+        },
+      });
+
+      if (profileName && profileName.trim() !== user.name) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { name: profileName.trim() },
+        });
+      }
+
+      return { savedSettings, updatedNextSeq };
     });
 
+    invalidateAppSettingsCache();
+    if (result.updatedNextSeq !== undefined) {
+      invalidateMemoCounterCache();
+    }
     if (profileName && profileName.trim() !== user.name) {
-      await tx.user.update({
-        where: { id: user.id },
-        data: { name: profileName.trim() },
-      });
+      invalidateAuthUserCache();
     }
 
-    return savedSettings;
-  });
-
-  return NextResponse.json({
-    settings: serializeSettings(updated),
-    profileName: profileName?.trim() || user.name,
-  });
+    return NextResponse.json({
+      settings: serializeSettings(result.savedSettings),
+      profileName: profileName?.trim() || user.name,
+      ...(result.updatedNextSeq !== undefined
+        ? { nextSequenceNumber: result.updatedNextSeq }
+        : {}),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("SEQ_TOO_LOW:")) {
+      return NextResponse.json(
+        { error: error.message.replace("SEQ_TOO_LOW:", "") },
+        { status: 400 }
+      );
+    }
+    throw error;
+  }
 }

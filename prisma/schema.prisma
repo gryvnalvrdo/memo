@@ -13,17 +13,6 @@ enum UserRole {
   HRD
 }
 
-enum Cluster {
-  HEAD_OFFICE
-  KOTAMOBAGU
-  BOLANG_MONGONDOW
-}
-
-enum MemoScope {
-  HO
-  CLUSTER
-}
-
 enum MemoStatus {
   DRAFT
   PENDING_APPROVAL_1
@@ -83,20 +72,82 @@ model MemoCounter {
   lastNumber Int @default(0)
 }
 
+model MasterCluster {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+}
+
+model MasterScope {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+}
+
+model MasterCostCategory {
+  id        BigInt   @id @default(autoincrement())
+  code      String   @default("")
+  name      String
+  value     String   @unique
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+}
+
+model MasterUnit {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique
+  kind      String   @default("ALL")
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+}
+
+model MasterApprover {
+  id        BigInt   @id @default(autoincrement())
+  step      Int
+  title     String
+  name      String   @default("")
+  email     String   @default("")
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([step, isActive, sortOrder])
+}
+
 model Memo {
   id                  BigInt     @id @default(autoincrement())
   sequenceNumber      Int        @unique
   nomorSurat          String     @unique
   divisi              String
-  cluster             Cluster
+  cluster             String
   tanggalSurat        DateTime   @db.Date
   bulanSurat          Int
   tahunSurat          Int
   ditujukanUnit       String
-  ditujukanScope      MemoScope
+  ditujukanScope      String
   suratDitujukan      String
   dariUnit            String
-  dariScope           MemoScope
+  dariScope           String
   suratDari           String
   perihalSurat        String
   pengantar           String
@@ -125,6 +176,7 @@ model Memo {
   notifications Notification[]
 
   @@index([status, updatedAt(sort: Desc)])
+  @@index([cluster])
   @@index([createdById])
   @@index([createdAt(sort: Desc)])
 }

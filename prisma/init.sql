@@ -5,12 +5,6 @@ CREATE SCHEMA IF NOT EXISTS "public";
 CREATE TYPE "UserRole" AS ENUM ('ADMIN', 'HRD');
 
 -- CreateEnum
-CREATE TYPE "Cluster" AS ENUM ('HEAD_OFFICE', 'KOTAMOBAGU', 'BOLANG_MONGONDOW');
-
--- CreateEnum
-CREATE TYPE "MemoScope" AS ENUM ('HO', 'CLUSTER');
-
--- CreateEnum
 CREATE TYPE "MemoStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL_1', 'PENDING_APPROVAL_2', 'REVISION_REQUESTED', 'APPROVED', 'REJECTED');
 
 -- CreateEnum
@@ -58,20 +52,87 @@ CREATE TABLE "MemoCounter" (
 );
 
 -- CreateTable
+CREATE TABLE "MasterCluster" (
+    "id" BIGSERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "MasterCluster_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MasterScope" (
+    "id" BIGSERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "MasterScope_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MasterCostCategory" (
+    "id" BIGSERIAL NOT NULL,
+    "code" TEXT NOT NULL DEFAULT '',
+    "name" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "MasterCostCategory_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MasterUnit" (
+    "id" BIGSERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'ALL',
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "MasterUnit_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MasterApprover" (
+    "id" BIGSERIAL NOT NULL,
+    "step" INTEGER NOT NULL,
+    "title" TEXT NOT NULL,
+    "name" TEXT NOT NULL DEFAULT '',
+    "email" TEXT NOT NULL DEFAULT '',
+    "isDefault" BOOLEAN NOT NULL DEFAULT false,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "MasterApprover_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "Memo" (
     "id" BIGSERIAL NOT NULL,
     "sequenceNumber" INTEGER NOT NULL,
     "nomorSurat" TEXT NOT NULL,
     "divisi" TEXT NOT NULL,
-    "cluster" "Cluster" NOT NULL,
+    "cluster" TEXT NOT NULL,
     "tanggalSurat" DATE NOT NULL,
     "bulanSurat" INTEGER NOT NULL,
     "tahunSurat" INTEGER NOT NULL,
     "ditujukanUnit" TEXT NOT NULL,
-    "ditujukanScope" "MemoScope" NOT NULL,
+    "ditujukanScope" TEXT NOT NULL,
     "suratDitujukan" TEXT NOT NULL,
     "dariUnit" TEXT NOT NULL,
-    "dariScope" "MemoScope" NOT NULL,
+    "dariScope" TEXT NOT NULL,
     "suratDari" TEXT NOT NULL,
     "perihalSurat" TEXT NOT NULL,
     "pengantar" TEXT NOT NULL,
@@ -157,6 +218,33 @@ CREATE TABLE "Notification" (
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "MasterCluster_name_key" ON "MasterCluster"("name");
+
+-- CreateIndex
+CREATE INDEX "MasterCluster_isActive_sortOrder_idx" ON "MasterCluster"("isActive", "sortOrder");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MasterScope_name_key" ON "MasterScope"("name");
+
+-- CreateIndex
+CREATE INDEX "MasterScope_isActive_sortOrder_idx" ON "MasterScope"("isActive", "sortOrder");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MasterCostCategory_value_key" ON "MasterCostCategory"("value");
+
+-- CreateIndex
+CREATE INDEX "MasterCostCategory_isActive_sortOrder_idx" ON "MasterCostCategory"("isActive", "sortOrder");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MasterUnit_name_key" ON "MasterUnit"("name");
+
+-- CreateIndex
+CREATE INDEX "MasterUnit_isActive_sortOrder_idx" ON "MasterUnit"("isActive", "sortOrder");
+
+-- CreateIndex
+CREATE INDEX "MasterApprover_step_isActive_sortOrder_idx" ON "MasterApprover"("step", "isActive", "sortOrder");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Memo_sequenceNumber_key" ON "Memo"("sequenceNumber");
 
 -- CreateIndex
@@ -164,6 +252,9 @@ CREATE UNIQUE INDEX "Memo_nomorSurat_key" ON "Memo"("nomorSurat");
 
 -- CreateIndex
 CREATE INDEX "Memo_status_updatedAt_idx" ON "Memo"("status", "updatedAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "Memo_cluster_idx" ON "Memo"("cluster");
 
 -- CreateIndex
 CREATE INDEX "Memo_createdById_idx" ON "Memo"("createdById");

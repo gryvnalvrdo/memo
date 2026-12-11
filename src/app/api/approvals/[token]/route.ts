@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, NotificationType } from "@prisma/client";
 import { sendApprover1FyiEmail } from "@/lib/email";
+import {
+  getAppSettingsCached,
+  invalidateMemosCache,
+  invalidateNotificationsCache,
+} from "@/lib/master-data";
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import {
@@ -54,8 +59,8 @@ export async function GET(
     return NextResponse.json({ status: "NOT_FOUND" }, { status: 404 });
   }
 
-  const settings = await prisma.appSetting.findUnique({ where: { id: 1 } });
-  const companyName = settings?.companyName ?? "PT. GMM";
+  const settings = await getAppSettingsCached();
+  const companyName = settings.companyName;
 
   if (tokenRow.usedAt) {
     return NextResponse.json({
@@ -153,11 +158,7 @@ export async function POST(
   const tokenHash = hashToken(token);
   const now = new Date();
 
-  const settings = await prisma.appSetting.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const settings = await getAppSettingsCached();
 
   const txResult = await prisma.$transaction(async (tx) => {
     const tokenRow = await tx.approvalToken.findUnique({
@@ -328,6 +329,9 @@ export async function POST(
       { status: txResult.status }
     );
   }
+
+  invalidateNotificationsCache();
+  invalidateMemosCache();
 
   let nextStepDevUrl: string | undefined;
 

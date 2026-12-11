@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Cluster, MemoScope, MemoStatus } from "@prisma/client";
+import { MemoStatus } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth";
 import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
+import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import { buildDecimal, parseMemoFormData } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { verifySameOrigin } from "@/lib/security";
-import { serializeMemo, serializeSettings } from "@/lib/serializers";
+import { serializeMemo } from "@/lib/serializers";
 
 function parseBigIntId(raw: string): bigint | null {
   if (!/^\d+$/.test(raw)) return null;
@@ -51,7 +52,7 @@ export async function GET(
         },
       },
     }),
-    prisma.appSetting.findUnique({ where: { id: 1 } }),
+    getAppSettingsCached(),
   ]);
 
   if (!memo) {
@@ -60,7 +61,7 @@ export async function GET(
 
   return NextResponse.json({
     memo: serializeMemo(memo),
-    settings: settings ? serializeSettings(settings) : null,
+    settings,
   });
 }
 
@@ -69,7 +70,10 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
   }
 
   const user = await getSessionUser();
@@ -118,11 +122,7 @@ export async function PATCH(
 
   const { data, attachment, removeAttachment } = parsedResult.payload;
 
-  const settings = await prisma.appSetting.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const settings = await getAppSettingsCached();
 
   const nomorSurat = formatMemoNumber(
     existing.sequenceNumber,
@@ -156,15 +156,15 @@ export async function PATCH(
       data: {
         nomorSurat,
         divisi: data.divisi.trim().toUpperCase(),
-        cluster: data.cluster as Cluster,
+        cluster: data.cluster,
         tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
         bulanSurat: data.bulanSurat,
         tahunSurat: data.tahunSurat,
         ditujukanUnit: data.ditujukanUnit.trim(),
-        ditujukanScope: data.ditujukanScope as MemoScope,
+        ditujukanScope: data.ditujukanScope,
         suratDitujukan,
         dariUnit: data.dariUnit.trim(),
-        dariScope: data.dariScope as MemoScope,
+        dariScope: data.dariScope,
         suratDari,
         perihalSurat: data.perihalSurat,
         pengantar: data.pengantar,
@@ -194,6 +194,8 @@ export async function PATCH(
     });
   });
 
+  invalidateMemosCache();
+
   return NextResponse.json({ memo: serializeMemo(updated) });
 }
 
@@ -202,7 +204,10 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
   }
 
   const user = await getSessionUser();
@@ -229,5 +234,6 @@ export async function DELETE(
   }
 
   await prisma.memo.delete({ where: { id: memoId } });
+  invalidateMemosCache();
   return NextResponse.json({ ok: true });
 }

@@ -1,34 +1,39 @@
 import { MemoForm } from "@/components/MemoForm";
-import { prisma } from "@/lib/prisma";
+import {
+  getActiveMasterDataCached,
+  getAppSettingsCached,
+  getMemoCounterCached,
+} from "@/lib/master-data";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewMemoPage() {
-  const [settings, counter] = await Promise.all([
-    prisma.appSetting.upsert({
-      where: { id: 1 },
-      update: {},
-      create: { id: 1 },
-    }),
-    prisma.memoCounter.upsert({
-      where: { id: 1 },
-      update: {},
-      create: { id: 1, lastNumber: 0 },
-    }),
+  const [settings, lastNumber, masterData] = await Promise.all([
+    getAppSettingsCached(),
+    getMemoCounterCached(),
+    getActiveMasterDataCached(),
   ]);
+
+  const defaultApp1 = masterData.approvers.find(
+    (a) => a.step === 1 && a.isDefault
+  );
+  const defaultApp2 = masterData.approvers.find(
+    (a) => a.step === 2 && a.isDefault
+  );
 
   return (
     <MemoForm
       mode="create"
-      nextSequenceNumber={counter.lastNumber + 1}
+      nextSequenceNumber={lastNumber + 1}
       memoPrefix={settings.memoPrefix}
       defaultDivision={settings.defaultDivision}
       defaultApprovers={{
-        approver1Title: settings.approver1Title,
-        approver1Email: settings.approver1Email,
-        approver2Title: settings.approver2Title,
-        approver2Email: settings.approver2Email,
+        approver1Title: defaultApp1?.title || settings.approver1Title,
+        approver1Email: defaultApp1?.email || settings.approver1Email,
+        approver2Title: defaultApp2?.title || settings.approver2Title,
+        approver2Email: defaultApp2?.email || settings.approver2Email,
       }}
+      masterData={masterData}
     />
   );
 }

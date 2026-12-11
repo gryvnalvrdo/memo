@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
+import { invalidateNotificationsCache } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { verifySameOrigin } from "@/lib/security";
 
@@ -46,6 +47,8 @@ export async function POST(request: NextRequest) {
   const unreadCount = await prisma.notification.count({
     where: { isRead: false },
   });
+
+  invalidateNotificationsCache();
 
   return NextResponse.json({ ok: true, unreadCount });
 }

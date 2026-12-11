@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Cluster, LogAction, MemoScope, MemoStatus, Prisma } from "@prisma/client";
+import { LogAction, MemoStatus, Prisma } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth";
 import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
+import {
+  getAppSettingsCached,
+  invalidateMemoCounterCache,
+  invalidateMemosCache,
+} from "@/lib/master-data";
 import {
   buildDecimal,
   issueStepTokenAndDispatchEmail,
@@ -9,7 +14,7 @@ import {
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, verifySameOrigin } from "@/lib/security";
-import { serializeMemo } from "@/lib/serializers";
+import { serializeMemo, serializeMemoRow } from "@/lib/serializers";
 
 export async function GET(request: NextRequest) {
   const user = await getSessionUser();
@@ -37,11 +42,8 @@ export async function GET(request: NextRequest) {
     where.status = statusFilter as MemoStatus;
   }
 
-  if (
-    clusterFilter !== "ALL" &&
-    Object.values(Cluster).includes(clusterFilter as Cluster)
-  ) {
-    where.cluster = clusterFilter as Cluster;
+  if (clusterFilter !== "ALL") {
+    where.cluster = clusterFilter;
   }
 
   if (search) {
@@ -56,17 +58,19 @@ export async function GET(request: NextRequest) {
   const [memos, groupedCounts] = await Promise.all([
     prisma.memo.findMany({
       where,
-      include: {
-        attachments: {
-          select: {
-            id: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            createdAt: true,
-          },
-          orderBy: { createdAt: "asc" },
-        },
+      select: {
+        id: true,
+        nomorSurat: true,
+        cluster: true,
+        tanggalSurat: true,
+        suratDitujukan: true,
+        suratDari: true,
+        perihalSurat: true,
+        totalBiaya: true,
+        status: true,
+        lastRevisionNote: true,
+        lastRevisionBy: true,
+        updatedAt: true,
       },
       orderBy: [{ updatedAt: "desc" }],
       take: 200,
@@ -77,7 +81,6 @@ export async function GET(request: NextRequest) {
     }),
   ]);
 
-  // Prioritize REVISION_REQUESTED memos at the top of the list
   memos.sort((a, b) => {
     const aRev = a.status === MemoStatus.REVISION_REQUESTED ? 0 : 1;
     const bRev = b.status === MemoStatus.REVISION_REQUESTED ? 0 : 1;
@@ -98,7 +101,7 @@ export async function GET(request: NextRequest) {
   const rejected = countMap.get(MemoStatus.REJECTED) ?? 0;
 
   return NextResponse.json({
-    memos: memos.map((memo) => serializeMemo(memo)),
+    memos: memos.map(serializeMemoRow),
     counts: {
       total: revision + draft + pending1 + pending2 + approved + rejected,
       needAction: revision + draft,
@@ -114,7 +117,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
-    return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
   }
 
   const user = await getSessionUser();
@@ -137,11 +143,7 @@ export async function POST(request: NextRequest) {
   const { data, submitNow, attachment } = parsedResult.payload;
   const clientIp = getClientIp(request);
 
-  const settings = await prisma.appSetting.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const settings = await getAppSettingsCached();
 
   const suratDitujukan = formatSuratParty(data.ditujukanUnit, data.ditujukanScope);
   const suratDari = formatSuratParty(data.dariUnit, data.dariScope);
@@ -162,20 +164,48 @@ export async function POST(request: NextRequest) {
       data.tahunSurat
     );
 
-    const memo = await tx.memo.create({
+    const logsToCreate: Array<{
+      step?: number;
+      actorName: string;
+      actorEmail: string | null;
+      action: LogAction;
+      note: string;
+      ipAddress: string;
+    }> = [
+      {
+        actorName: user.name,
+        actorEmail: user.email,
+        action: LogAction.CREATED,
+        note: `Memo dibuat dengan nomor ${nomorSurat}.`,
+        ipAddress: clientIp,
+      },
+    ];
+
+    if (submitNow) {
+      logsToCreate.push({
+        step: 1,
+        actorName: user.name,
+        actorEmail: user.email,
+        action: LogAction.SUBMITTED,
+        note: `Dikirim untuk persetujuan Atasan 1 (${data.approver1Title}).`,
+        ipAddress: clientIp,
+      });
+    }
+
+    return tx.memo.create({
       data: {
         sequenceNumber: seq,
         nomorSurat,
         divisi: data.divisi.trim().toUpperCase(),
-        cluster: data.cluster as Cluster,
+        cluster: data.cluster,
         tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
         bulanSurat: data.bulanSurat,
         tahunSurat: data.tahunSurat,
         ditujukanUnit: data.ditujukanUnit.trim(),
-        ditujukanScope: data.ditujukanScope as MemoScope,
+        ditujukanScope: data.ditujukanScope,
         suratDitujukan,
         dariUnit: data.dariUnit.trim(),
-        dariScope: data.dariScope as MemoScope,
+        dariScope: data.dariScope,
         suratDari,
         perihalSurat: data.perihalSurat,
         pengantar: data.pengantar,
@@ -189,6 +219,21 @@ export async function POST(request: NextRequest) {
         approver2Email: data.approver2Email,
         createdById: user.id,
         createdByName: user.name,
+        ...(attachment
+          ? {
+              attachments: {
+                create: {
+                  fileName: attachment.fileName,
+                  mimeType: attachment.mimeType,
+                  fileSize: attachment.fileSize,
+                  data: new Uint8Array(attachment.buffer),
+                },
+              },
+            }
+          : {}),
+        logs: {
+          create: logsToCreate,
+        },
       },
       include: {
         attachments: {
@@ -199,62 +244,14 @@ export async function POST(request: NextRequest) {
             fileSize: true,
             createdAt: true,
           },
-        },
-      },
-    });
-
-    if (attachment) {
-      await tx.memoAttachment.create({
-        data: {
-          memoId: memo.id,
-          fileName: attachment.fileName,
-          mimeType: attachment.mimeType,
-          fileSize: attachment.fileSize,
-          data: new Uint8Array(attachment.buffer),
-        },
-      });
-    }
-
-    await tx.approvalLog.create({
-      data: {
-        memoId: memo.id,
-        actorName: user.name,
-        actorEmail: user.email,
-        action: LogAction.CREATED,
-        note: `Memo dibuat dengan nomor ${nomorSurat}.`,
-        ipAddress: clientIp,
-      },
-    });
-
-    if (submitNow) {
-      await tx.approvalLog.create({
-        data: {
-          memoId: memo.id,
-          step: 1,
-          actorName: user.name,
-          actorEmail: user.email,
-          action: LogAction.SUBMITTED,
-          note: `Dikirim untuk persetujuan Atasan 1 (${data.approver1Title}).`,
-          ipAddress: clientIp,
-        },
-      });
-    }
-
-    return tx.memo.findUniqueOrThrow({
-      where: { id: memo.id },
-      include: {
-        attachments: {
-          select: {
-            id: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            createdAt: true,
-          },
+          orderBy: { createdAt: "asc" },
         },
       },
     });
   });
+
+  invalidateMemoCounterCache();
+  invalidateMemosCache();
 
   let dispatchInfo: Awaited<ReturnType<typeof issueStepTokenAndDispatchEmail>> | null =
     null;

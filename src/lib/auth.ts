@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
@@ -54,16 +56,9 @@ export async function verifySessionJwt(
   }
 }
 
-export async function getSessionUser() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
-
-  const parsed = await verifySessionJwt(token);
-  if (!parsed) return null;
-
-  try {
-    const userId = BigInt(parsed.userId);
+const getActiveUserByIdCached = unstable_cache(
+  async (userIdStr: string) => {
+    const userId = BigInt(userIdStr);
     const user = await prisma.user.findFirst({
       where: { id: userId, isActive: true },
       select: {
@@ -73,11 +68,43 @@ export async function getSessionUser() {
         role: true,
       },
     });
-    return user;
+    if (!user) return null;
+    return {
+      id: user.id.toString(),
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    };
+  },
+  ["auth-user-v1"],
+  { revalidate: 60, tags: ["auth-users"] }
+);
+
+export function invalidateAuthUserCache() {
+  revalidateTag("auth-users");
+}
+
+export const getSessionUser = cache(async () => {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  const parsed = await verifySessionJwt(token);
+  if (!parsed) return null;
+
+  try {
+    const cached = await getActiveUserByIdCached(parsed.userId);
+    if (!cached) return null;
+    return {
+      id: BigInt(cached.id),
+      email: cached.email,
+      name: cached.name,
+      role: cached.role,
+    };
   } catch {
     return null;
   }
-}
+});
 
 export async function setSessionCookie(token: string) {
   const cookieStore = await cookies();

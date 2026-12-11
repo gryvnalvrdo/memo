@@ -1,17 +1,13 @@
 export const CLUSTER_OPTIONS = [
-  { value: "HEAD_OFFICE", label: "Head Office" },
-  { value: "KOTAMOBAGU", label: "Kotamobagu" },
-  { value: "BOLANG_MONGONDOW", label: "Bolang Mongondow" },
+  { value: "Head Office", label: "Head Office" },
+  { value: "Kotamobagu", label: "Kotamobagu" },
+  { value: "Bolang Mongondow", label: "Bolang Mongondow" },
 ] as const;
-
-export type ClusterValue = (typeof CLUSTER_OPTIONS)[number]["value"];
 
 export const SCOPE_OPTIONS = [
   { value: "HO", label: "HO" },
-  { value: "CLUSTER", label: "Cluster" },
+  { value: "Cluster", label: "Cluster" },
 ] as const;
-
-export type ScopeValue = (typeof SCOPE_OPTIONS)[number]["value"];
 
 export const MONTH_OPTIONS = [
   { value: 1, roman: "I", label: "1 - Januari (I)" },
@@ -29,13 +25,11 @@ export const MONTH_OPTIONS = [
 ] as const;
 
 export const COST_CATEGORY_SUGGESTIONS = [
-  "Biaya Telepon/internet/k halo",
-  "Biaya Operasional Kantor",
-  "Biaya ATK & Perlengkapan",
-  "Biaya Perjalanan Dinas",
-  "Biaya Pemeliharaan",
-  "Biaya Kesehatan & Kesejahteraan",
-  "Lainnya",
+  "6.4.01.000 - Biaya Telepon/internet/k halo",
+  "6.4.02.000 - Biaya Kantor",
+  "6.4.05.000 - Biaya ATK",
+  "6.3.02.000 - Biaya Perjalanan Dinas",
+  "6.2.03.003 - Biaya Pemeliharaan Peralatan/elektronik Kantor",
 ] as const;
 
 export type MemoStatusValue =
@@ -88,8 +82,14 @@ export const STATUS_META: Record<
   },
 };
 
+const LEGACY_CLUSTER_LABELS: Record<string, string> = {
+  HEAD_OFFICE: "Head Office",
+  KOTAMOBAGU: "Kotamobagu",
+  BOLANG_MONGONDOW: "Bolang Mongondow",
+};
+
 export function getClusterLabel(cluster: string): string {
-  return CLUSTER_OPTIONS.find((item) => item.value === cluster)?.label ?? cluster;
+  return LEGACY_CLUSTER_LABELS[cluster] ?? cluster;
 }
 
 export function getMonthRoman(bulan: number): string {
@@ -110,10 +110,13 @@ export function formatMemoNumber(
   return `${padded}/${cleanPrefix}/${cleanDivision}/${roman}/${tahunSurat}`;
 }
 
-export function formatSuratParty(unit: string, scope: ScopeValue): string {
+export function formatSuratParty(unit: string, scope: string): string {
   const cleanUnit = unit.trim();
-  const suffix = scope === "HO" ? "HO" : "Cluster";
-  return cleanUnit ? `${cleanUnit} ${suffix}` : suffix;
+  const normalizedScope =
+    scope.trim() === "CLUSTER" ? "Cluster" : scope.trim();
+  if (!cleanUnit) return normalizedScope;
+  if (!normalizedScope) return cleanUnit;
+  return `${cleanUnit} ${normalizedScope}`;
 }
 
 export function formatRupiah(amount: number | string): string {

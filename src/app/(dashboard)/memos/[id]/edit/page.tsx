@@ -1,6 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { MemoStatus } from "@prisma/client";
 import { MemoForm } from "@/components/MemoForm";
+import {
+  getActiveMasterDataCached,
+  getAppSettingsCached,
+} from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { serializeMemo } from "@/lib/serializers";
 
@@ -14,7 +18,7 @@ export default async function EditMemoPage({
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
 
-  const [memo, settings] = await Promise.all([
+  const [memo, settings, masterData] = await Promise.all([
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -30,11 +34,8 @@ export default async function EditMemoPage({
         },
       },
     }),
-    prisma.appSetting.upsert({
-      where: { id: 1 },
-      update: {},
-      create: { id: 1 },
-    }),
+    getAppSettingsCached(),
+    getActiveMasterDataCached(),
   ]);
 
   if (!memo) notFound();
@@ -58,6 +59,7 @@ export default async function EditMemoPage({
         approver2Title: settings.approver2Title,
         approver2Email: settings.approver2Email,
       }}
+      masterData={masterData}
       initialMemo={serializeMemo(memo)}
     />
   );

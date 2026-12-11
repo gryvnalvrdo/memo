@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient, UserRole } from "@prisma/client";
+import { COST_CATEGORIES } from "../src/lib/cost-categories";
 
 const prisma = new PrismaClient();
 
@@ -43,6 +44,77 @@ async function main() {
       isActive: true,
     },
   });
+
+  const defaultClusters = ["Head Office", "Kotamobagu", "Bolang Mongondow"];
+  for (let i = 0; i < defaultClusters.length; i += 1) {
+    const name = defaultClusters[i];
+    await prisma.masterCluster.upsert({
+      where: { name },
+      update: {},
+      create: { name, isActive: true, sortOrder: i + 1 },
+    });
+  }
+
+  const defaultScopes = ["HO", "Cluster"];
+  for (let i = 0; i < defaultScopes.length; i += 1) {
+    const name = defaultScopes[i];
+    await prisma.masterScope.upsert({
+      where: { name },
+      update: {},
+      create: { name, isActive: true, sortOrder: i + 1 },
+    });
+  }
+
+  for (let i = 0; i < COST_CATEGORIES.length; i += 1) {
+    const cat = COST_CATEGORIES[i];
+    await prisma.masterCostCategory.upsert({
+      where: { value: cat.value },
+      update: {},
+      create: {
+        code: cat.code,
+        name: cat.name,
+        value: cat.value,
+        isActive: true,
+        sortOrder: i + 1,
+      },
+    });
+  }
+
+  const defaultUnits = ["HRD", "FA", "GA", "Keuangan", "Operasional"];
+  for (let i = 0; i < defaultUnits.length; i += 1) {
+    const name = defaultUnits[i];
+    await prisma.masterUnit.upsert({
+      where: { name },
+      update: {},
+      create: { name, kind: "ALL", isActive: true, sortOrder: i + 1 },
+    });
+  }
+
+  const existingApprovers = await prisma.masterApprover.count();
+  if (existingApprovers === 0) {
+    await prisma.masterApprover.createMany({
+      data: [
+        {
+          step: 1,
+          title: "SPV HRGA HO",
+          name: "",
+          email: "",
+          isDefault: true,
+          isActive: true,
+          sortOrder: 1,
+        },
+        {
+          step: 2,
+          title: "Manager HRGA",
+          name: "",
+          email: "",
+          isDefault: true,
+          isActive: true,
+          sortOrder: 2,
+        },
+      ],
+    });
+  }
 
   console.log("Seed completed successfully.");
 }

@@ -24,6 +24,21 @@ export interface SerializedLog {
   createdAt: string;
 }
 
+export interface SerializedMemoRow {
+  id: string;
+  nomorSurat: string;
+  cluster: string;
+  tanggalSurat: string;
+  suratDitujukan: string;
+  suratDari: string;
+  perihalSurat: string;
+  totalBiaya: string;
+  status: string;
+  lastRevisionNote: string | null;
+  lastRevisionBy: string | null;
+  updatedAt: string;
+}
+
 export interface SerializedMemo {
   id: string;
   sequenceNumber: number;
@@ -59,6 +74,36 @@ export interface SerializedMemo {
   updatedAt: string;
   attachments: SerializedAttachment[];
   logs?: SerializedLog[];
+}
+
+export function serializeMemoRow(memo: {
+  id: bigint;
+  nomorSurat: string;
+  cluster: string;
+  tanggalSurat: Date;
+  suratDitujukan: string;
+  suratDari: string;
+  perihalSurat: string;
+  totalBiaya: { toString(): string };
+  status: string;
+  lastRevisionNote: string | null;
+  lastRevisionBy: string | null;
+  updatedAt: Date;
+}): SerializedMemoRow {
+  return {
+    id: memo.id.toString(),
+    nomorSurat: memo.nomorSurat,
+    cluster: memo.cluster,
+    tanggalSurat: memo.tanggalSurat.toISOString().slice(0, 10),
+    suratDitujukan: memo.suratDitujukan,
+    suratDari: memo.suratDari,
+    perihalSurat: memo.perihalSurat,
+    totalBiaya: memo.totalBiaya.toString(),
+    status: memo.status,
+    lastRevisionNote: memo.lastRevisionNote,
+    lastRevisionBy: memo.lastRevisionBy,
+    updatedAt: memo.updatedAt.toISOString(),
+  };
 }
 
 export function serializeAttachment(

@@ -1,6 +1,7 @@
 import { MemoStatus } from "@prisma/client";
 import { AlertCircle, CheckCircle2, Clock } from "lucide-react";
 import { ApprovalActionClient } from "@/components/ApprovalActionClient";
+import { getAppSettingsCached } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
@@ -77,7 +78,7 @@ export default async function ApproveTokenPage({
         },
       },
     }),
-    prisma.appSetting.findUnique({ where: { id: 1 } }),
+    getAppSettingsCached(),
   ]);
 
   if (!tokenRow) {
@@ -128,7 +129,7 @@ export default async function ApproveTokenPage({
   return (
     <ApprovalActionClient
       token={token}
-      companyName={settings?.companyName ?? "PT. GMM"}
+      companyName={settings.companyName}
       step={tokenRow.step}
       approverTitle={tokenRow.approverTitle}
       memo={serializeMemo(tokenRow.memo)}

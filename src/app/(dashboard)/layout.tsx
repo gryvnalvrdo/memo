@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { getSessionUser } from "@/lib/auth";
+import { getTopNotificationsCached } from "@/lib/master-data";
 
 export default async function DashboardLayout({
   children,
@@ -12,8 +13,15 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  const { notifications, unreadCount } = await getTopNotificationsCached();
+
   return (
-    <AppShell userName={user.name} userEmail={user.email}>
+    <AppShell
+      userName={user.name}
+      userEmail={user.email}
+      initialNotifications={notifications.slice(0, 15)}
+      initialUnreadCount={unreadCount}
+    >
       {children}
     </AppShell>
   );

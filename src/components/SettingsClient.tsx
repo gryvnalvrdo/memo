@@ -25,7 +25,7 @@ export function SettingsClient({
   initialSettings,
   profileName: initialProfileName,
   profileEmail,
-  nextSequenceNumber,
+  nextSequenceNumber: initialNextSequenceNumber,
   smtpConfigured,
   gmailUser,
 }: SettingsClientProps) {
@@ -33,6 +33,9 @@ export function SettingsClient({
   const [memoPrefix, setMemoPrefix] = useState(initialSettings.memoPrefix);
   const [defaultDivision, setDefaultDivision] = useState(
     initialSettings.defaultDivision
+  );
+  const [nextSequenceNumber, setNextSequenceNumber] = useState(
+    String(initialNextSequenceNumber)
   );
   const [approver1Title, setApprover1Title] = useState(
     initialSettings.approver1Title
@@ -77,6 +80,16 @@ export function SettingsClient({
     setSavingSettings(true);
     setSettingsMsg(null);
 
+    const parsedNextSeq = Number.parseInt(nextSequenceNumber, 10);
+    if (!Number.isFinite(parsedNextSeq) || parsedNextSeq < 1) {
+      setSettingsMsg({
+        type: "error",
+        text: "Nomor urut berikutnya minimal bernilai 1.",
+      });
+      setSavingSettings(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
@@ -91,6 +104,7 @@ export function SettingsClient({
           approver2Email,
           closingText,
           profileName,
+          nextSequenceNumber: parsedNextSeq,
         }),
       });
       const data = await res.json();
@@ -100,6 +114,9 @@ export function SettingsClient({
           text: data.error ?? "Gagal menyimpan pengaturan.",
         });
         return;
+      }
+      if (typeof data.nextSequenceNumber === "number") {
+        setNextSequenceNumber(String(data.nextSequenceNumber));
       }
       setSettingsMsg({
         type: "success",
@@ -201,7 +218,9 @@ export function SettingsClient({
           <p className="pt-1 text-xs text-[#787d85] tabular-nums">
             Nomor urut berikutnya:{" "}
             <strong className="font-semibold text-[#141517]">
-              {String(nextSequenceNumber).padStart(4, "0")}
+              {String(
+                Math.max(1, Number.parseInt(nextSequenceNumber || "1", 10) || 1)
+              ).padStart(4, "0")}
             </strong>
           </p>
         </div>
@@ -291,6 +310,28 @@ export function SettingsClient({
                 onChange={(e) => setDefaultDivision(e.target.value.toUpperCase())}
                 className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
               />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="nextSequenceNumber"
+                className="mb-1.5 block text-xs font-medium text-[#575b61]"
+              >
+                Nomor Urut Memo Berikutnya
+              </label>
+              <input
+                id="nextSequenceNumber"
+                type="number"
+                min={1}
+                max={999999}
+                required
+                value={nextSequenceNumber}
+                onChange={(e) => setNextSequenceNumber(e.target.value)}
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none sm:max-w-xs"
+              />
+              <p className="mt-1 text-[11px] text-[#787d85]">
+                Berguna saat memulai urutan baru atau menyesuaikan nomor setelah memo lama diarsipkan. Nilai tidak boleh lebih rendah dari nomor urut memo yang sudah tersimpan.
+              </p>
             </div>
           </div>
 

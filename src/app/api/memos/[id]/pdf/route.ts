@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { getAppSettingsCached } from "@/lib/master-data";
 import { generateMemoPdf } from "@/lib/pdf";
 import { prisma } from "@/lib/prisma";
 import { hashToken, sanitizeFilename } from "@/lib/security";
@@ -44,7 +45,7 @@ export async function GET(
         },
       },
     }),
-    prisma.appSetting.findUnique({ where: { id: 1 } }),
+    getAppSettingsCached(),
   ]);
 
   if (!memo) {
@@ -70,10 +71,8 @@ export async function GET(
       attachments: memo.attachments,
     },
     {
-      companyName: settings?.companyName ?? "PT. GMM",
-      closingText:
-        settings?.closingText ??
-        "Apabila di kemudian hari ternyata terdapat kekeliruan dalam Memo Internal ini, maka akan diadakan pembetulan sebagaimana mestinya. Demikian yang dapat saya sampaikan, akan persetujuannya diucapkan terima kasih.",
+      companyName: settings.companyName,
+      closingText: settings.closingText,
     }
   );
 

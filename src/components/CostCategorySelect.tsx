@@ -18,6 +18,7 @@ interface CostCategorySelectProps {
   id?: string;
   value: string;
   onChange: (value: string) => void;
+  options?: readonly CostCategoryOption[];
   required?: boolean;
 }
 
@@ -25,6 +26,7 @@ export function CostCategorySelect({
   id,
   value,
   onChange,
+  options: providedOptions,
   required,
 }: CostCategorySelectProps) {
   const generatedId = useId();
@@ -39,13 +41,15 @@ export function CostCategorySelect({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  const baseOptions = providedOptions ?? COST_CATEGORIES;
+
   const options = useMemo<CostCategoryOption[]>(() => {
     const trimmed = value.trim();
-    if (trimmed && !COST_CATEGORIES.some((item) => item.value === trimmed)) {
-      return [{ code: "", name: trimmed, value: trimmed }, ...COST_CATEGORIES];
+    if (trimmed && !baseOptions.some((item) => item.value === trimmed)) {
+      return [{ code: "", name: trimmed, value: trimmed }, ...baseOptions];
     }
-    return [...COST_CATEGORIES];
-  }, [value]);
+    return [...baseOptions];
+  }, [baseOptions, value]);
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();

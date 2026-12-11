@@ -17,6 +17,9 @@ const cspDirectives = [
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["nodemailer"],
+  experimental: {
+    optimizePackageImports: ["lucide-react"],
+  },
   async headers() {
     return [
       {

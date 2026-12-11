@@ -1,17 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Eye, FileDown, FilePlus2, Search } from "lucide-react";
 import { SelectDropdown } from "@/components/SelectDropdown";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
-  CLUSTER_OPTIONS,
   formatDateId,
   formatRupiah,
   getClusterLabel,
 } from "@/lib/constants";
-import type { SerializedMemo } from "@/lib/serializers";
+import type { SerializedMemoRow } from "@/lib/serializers";
 
 interface Counts {
   total: number;
@@ -25,8 +24,9 @@ interface Counts {
 }
 
 interface DashboardClientProps {
-  initialMemos: SerializedMemo[];
+  initialMemos: SerializedMemoRow[];
   initialCounts: Counts;
+  clusters: Array<{ name: string }>;
 }
 
 const FILTER_TABS = [
@@ -40,23 +40,25 @@ const FILTER_TABS = [
 export function DashboardClient({
   initialMemos,
   initialCounts,
+  clusters,
 }: DashboardClientProps) {
-  const [memos, setMemos] = useState<SerializedMemo[]>(initialMemos);
+  const [memos, setMemos] = useState<SerializedMemoRow[]>(initialMemos);
   const [counts, setCounts] = useState<Counts>(initialCounts);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [clusterFilter, setClusterFilter] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const didMountRef = useRef(false);
 
   const clusterFilterOptions = useMemo(
     () => [
       { value: "ALL", label: "Semua Cluster" },
-      ...CLUSTER_OPTIONS.map((opt) => ({
-        value: opt.value,
-        label: opt.label,
+      ...clusters.map((opt) => ({
+        value: opt.name,
+        label: opt.name,
       })),
     ],
-    []
+    [clusters]
   );
 
   const loadMemos = useCallback(
@@ -83,6 +85,11 @@ export function DashboardClient({
   );
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+
     const timer = setTimeout(() => {
       loadMemos(statusFilter, clusterFilter, search);
     }, 220);

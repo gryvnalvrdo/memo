@@ -15,17 +15,15 @@ import {
 import { CostCategorySelect } from "@/components/CostCategorySelect";
 import { SelectDropdown } from "@/components/SelectDropdown";
 import {
-  CLUSTER_OPTIONS,
   MONTH_OPTIONS,
-  SCOPE_OPTIONS,
   formatDateId,
   formatMemoNumber,
   formatRupiah,
   formatSuratParty,
   getClusterLabel,
   getMonthRoman,
-  type ScopeValue,
 } from "@/lib/constants";
+import type { MasterDataBundle } from "@/lib/master-data";
 import type { SerializedMemo } from "@/lib/serializers";
 
 interface MemoFormProps {
@@ -39,6 +37,7 @@ interface MemoFormProps {
     approver2Title: string;
     approver2Email: string;
   };
+  masterData: MasterDataBundle;
   initialMemo?: SerializedMemo;
 }
 
@@ -55,17 +54,22 @@ export function MemoForm({
   memoPrefix,
   defaultDivision,
   defaultApprovers,
+  masterData,
   initialMemo,
 }: MemoFormProps) {
   const router = useRouter();
   const today = new Date();
   const defaultDateStr = today.toISOString().slice(0, 10);
 
+  const defaultCluster =
+    masterData.clusters[0]?.name ?? "Head Office";
+  const defaultScope = masterData.scopes[0]?.name ?? "HO";
+
   const [divisi, setDivisi] = useState(
     initialMemo?.divisi ?? defaultDivision ?? "HRD"
   );
   const [cluster, setCluster] = useState(
-    initialMemo?.cluster ?? "HEAD_OFFICE"
+    initialMemo ? getClusterLabel(initialMemo.cluster) : defaultCluster
   );
   const [tanggalSurat, setTanggalSurat] = useState(
     initialMemo?.tanggalSurat ?? defaultDateStr
@@ -80,12 +84,16 @@ export function MemoForm({
   const [ditujukanUnit, setDitujukanUnit] = useState(
     initialMemo?.ditujukanUnit ?? "FA"
   );
-  const [ditujukanScope, setDitujukanScope] = useState<ScopeValue>(
-    (initialMemo?.ditujukanScope as ScopeValue) ?? "HO"
+  const [ditujukanScope, setDitujukanScope] = useState<string>(
+    initialMemo?.ditujukanScope === "CLUSTER"
+      ? "Cluster"
+      : (initialMemo?.ditujukanScope ?? defaultScope)
   );
   const [dariUnit, setDariUnit] = useState(initialMemo?.dariUnit ?? "HRD");
-  const [dariScope, setDariScope] = useState<ScopeValue>(
-    (initialMemo?.dariScope as ScopeValue) ?? "HO"
+  const [dariScope, setDariScope] = useState<string>(
+    initialMemo?.dariScope === "CLUSTER"
+      ? "Cluster"
+      : (initialMemo?.dariScope ?? defaultScope)
   );
 
   const [perihalSurat, setPerihalSurat] = useState(
@@ -113,6 +121,9 @@ export function MemoForm({
     initialMemo?.approver2Email ?? defaultApprovers.approver2Email
   );
 
+  const [selectedApprover1Id, setSelectedApprover1Id] = useState("");
+  const [selectedApprover2Id, setSelectedApprover2Id] = useState("");
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [removeExistingAttachment, setRemoveExistingAttachment] = useState(false);
   const [error, setError] = useState("");
@@ -134,13 +145,68 @@ export function MemoForm({
     [sequenceForPreview, memoPrefix, divisi, bulanSurat, tahunSurat, today]
   );
 
-  const clusterOptions = useMemo(
+  const clusterOptions = useMemo(() => {
+    const names = masterData.clusters.map((c) => c.name);
+    if (cluster && !names.includes(cluster)) {
+      names.unshift(cluster);
+    }
+    return names.map((name) => ({ value: name, label: name }));
+  }, [masterData.clusters, cluster]);
+
+  const scopeOptions = useMemo(() => {
+    const names = masterData.scopes.map((s) => s.name);
+    for (const s of [ditujukanScope, dariScope]) {
+      if (s && !names.includes(s)) names.push(s);
+    }
+    return names.map((name) => ({ value: name, label: name }));
+  }, [masterData.scopes, ditujukanScope, dariScope]);
+
+  const costCategoryOptions = useMemo(
     () =>
-      CLUSTER_OPTIONS.map((opt) => ({
-        value: opt.value,
-        label: opt.label,
+      masterData.costCategories.map((c) => ({
+        code: c.code,
+        name: c.name,
+        value: c.value,
       })),
-    []
+    [masterData.costCategories]
+  );
+
+  const divisionSuggestions = useMemo(
+    () =>
+      masterData.units
+        .filter((u) => u.kind === "ALL" || u.kind === "DIVISION")
+        .map((u) => u.name),
+    [masterData.units]
+  );
+
+  const unitSuggestions = useMemo(
+    () =>
+      masterData.units
+        .filter((u) => u.kind === "ALL" || u.kind === "UNIT")
+        .map((u) => u.name),
+    [masterData.units]
+  );
+
+  const approver1Presets = useMemo(
+    () =>
+      masterData.approvers
+        .filter((a) => a.step === 1)
+        .map((a) => ({
+          value: a.id,
+          label: a.name ? `${a.title} — ${a.name}` : a.title,
+        })),
+    [masterData.approvers]
+  );
+
+  const approver2Presets = useMemo(
+    () =>
+      masterData.approvers
+        .filter((a) => a.step === 2)
+        .map((a) => ({
+          value: a.id,
+          label: a.name ? `${a.title} — ${a.name}` : a.title,
+        })),
+    [masterData.approvers]
   );
 
   const monthOptions = useMemo(
@@ -162,6 +228,20 @@ export function MemoForm({
       const [y, m] = nextDate.split("-").map(Number);
       if (y >= 2020 && y <= 2100) setTahunSurat(y);
       if (m >= 1 && m <= 12) setBulanSurat(m);
+    }
+  }
+
+  function handlePickApproverPreset(step: 1 | 2, id: string) {
+    const found = masterData.approvers.find((a) => a.id === id);
+    if (!found) return;
+    if (step === 1) {
+      setSelectedApprover1Id(id);
+      setApprover1Title(found.title);
+      if (found.email) setApprover1Email(found.email);
+    } else {
+      setSelectedApprover2Id(id);
+      setApprover2Title(found.title);
+      if (found.email) setApprover2Email(found.email);
     }
   }
 
@@ -270,6 +350,8 @@ export function MemoForm({
       ? initialMemo.attachments[0]
       : null;
 
+  const useScopeDropdown = scopeOptions.length > 3;
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
@@ -316,6 +398,18 @@ export function MemoForm({
         </div>
       )}
 
+      <datalist id="divisi-suggestions">
+        {divisionSuggestions.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+
+      <datalist id="unit-suggestions">
+        {unitSuggestions.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+
       <form
         onSubmit={handleFormSubmit}
         className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
@@ -323,9 +417,17 @@ export function MemoForm({
         {/* Kiri: Formulir Memo */}
         <div className="lg:col-span-8 divide-y divide-[#e5e5e0] rounded-lg border border-[#e5e5e0] bg-white">
           <section className="p-5 sm:p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-[#141517]">
-              Identitas dan Waktu Surat
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#141517]">
+                Identitas dan Waktu Surat
+              </h2>
+              <Link
+                href="/master-data"
+                className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
+              >
+                Kelola pilihan di Data Master
+              </Link>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
@@ -338,6 +440,7 @@ export function MemoForm({
                 <input
                   id="divisi"
                   type="text"
+                  list="divisi-suggestions"
                   required
                   value={divisi}
                   onChange={(e) => setDivisi(e.target.value.toUpperCase())}
@@ -430,28 +533,39 @@ export function MemoForm({
                   <input
                     id="ditujukanUnit"
                     type="text"
+                    list="unit-suggestions"
                     required
                     value={ditujukanUnit}
                     onChange={(e) => setDitujukanUnit(e.target.value)}
                     placeholder="Contoh: FA, Keuangan, GA…"
                     className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                   />
-                  <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
-                    {SCOPE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setDitujukanScope(opt.value)}
-                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          ditujukanScope === opt.value
-                            ? "border border-[#e5e5e0] bg-white text-[#141517]"
-                            : "text-[#575b61] hover:text-[#141517]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  {useScopeDropdown ? (
+                    <SelectDropdown
+                      ariaLabel="Lingkup tujuan surat"
+                      value={ditujukanScope}
+                      onChange={setDitujukanScope}
+                      options={scopeOptions}
+                      className="w-32"
+                    />
+                  ) : (
+                    <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                      {scopeOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setDitujukanScope(opt.value)}
+                          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                            ditujukanScope === opt.value
+                              ? "border border-[#e5e5e0] bg-white text-[#141517]"
+                              : "text-[#575b61] hover:text-[#141517]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <p className="text-xs text-[#787d85]">
                   Hasil di surat:{" "}
@@ -472,28 +586,39 @@ export function MemoForm({
                   <input
                     id="dariUnit"
                     type="text"
+                    list="unit-suggestions"
                     required
                     value={dariUnit}
                     onChange={(e) => setDariUnit(e.target.value)}
                     placeholder="Contoh: HRD…"
                     className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
                   />
-                  <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
-                    {SCOPE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setDariScope(opt.value)}
-                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          dariScope === opt.value
-                            ? "border border-[#e5e5e0] bg-white text-[#141517]"
-                            : "text-[#575b61] hover:text-[#141517]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  {useScopeDropdown ? (
+                    <SelectDropdown
+                      ariaLabel="Lingkup pengirim surat"
+                      value={dariScope}
+                      onChange={setDariScope}
+                      options={scopeOptions}
+                      className="w-32"
+                    />
+                  ) : (
+                    <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                      {scopeOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setDariScope(opt.value)}
+                          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                            dariScope === opt.value
+                              ? "border border-[#e5e5e0] bg-white text-[#141517]"
+                              : "text-[#575b61] hover:text-[#141517]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <p className="text-xs text-[#787d85]">
                   Hasil di surat:{" "}
@@ -558,6 +683,7 @@ export function MemoForm({
                   id="kategoriBiaya"
                   value={kategoriBiaya}
                   onChange={setKategoriBiaya}
+                  options={costCategoryOptions}
                   required
                 />
               </div>
@@ -684,15 +810,43 @@ export function MemoForm({
           </section>
 
           <section className="p-5 sm:p-6 space-y-4">
-            <h2 className="text-sm font-semibold text-[#141517]">
-              Tujuan Persetujuan Atasan
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#141517]">
+                Tujuan Persetujuan Atasan
+              </h2>
+              <Link
+                href="/master-data"
+                className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
+              >
+                Atur daftar atasan
+              </Link>
+            </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <div className="space-y-3">
                 <div className="text-xs font-semibold text-[#141517]">
                   Atasan 1 (Tahap Pertama)
                 </div>
+
+                {approver1Presets.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="approver1Preset"
+                      className="mb-1 block text-xs font-medium text-[#575b61]"
+                    >
+                      Pilih dari Daftar Atasan 1
+                    </label>
+                    <SelectDropdown
+                      id="approver1Preset"
+                      size="sm"
+                      placeholder="Pilih pejabat Atasan 1…"
+                      value={selectedApprover1Id}
+                      onChange={(id) => handlePickApproverPreset(1, id)}
+                      options={approver1Presets}
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="approver1Title"
@@ -732,6 +886,26 @@ export function MemoForm({
                 <div className="text-xs font-semibold text-[#141517]">
                   Atasan 2 (Tahap Akhir)
                 </div>
+
+                {approver2Presets.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="approver2Preset"
+                      className="mb-1 block text-xs font-medium text-[#575b61]"
+                    >
+                      Pilih dari Daftar Atasan 2
+                    </label>
+                    <SelectDropdown
+                      id="approver2Preset"
+                      size="sm"
+                      placeholder="Pilih pejabat Atasan 2…"
+                      value={selectedApprover2Id}
+                      onChange={(id) => handlePickApproverPreset(2, id)}
+                      options={approver2Presets}
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="approver2Title"

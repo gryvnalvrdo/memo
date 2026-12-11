@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { sendTestEmail } from "@/lib/email";
-import { prisma } from "@/lib/prisma";
+import { getAppSettingsCached } from "@/lib/master-data";
 import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 import { testEmailSchema } from "@/lib/validation";
 
@@ -38,11 +38,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const settings = await prisma.appSetting.findUnique({ where: { id: 1 } });
-  const result = await sendTestEmail(
-    parsed.data.to,
-    settings?.companyName ?? "PT. GMM"
-  );
+  const settings = await getAppSettingsCached();
+  const result = await sendTestEmail(parsed.data.to, settings.companyName);
 
   if (!result.sent) {
     return NextResponse.json(

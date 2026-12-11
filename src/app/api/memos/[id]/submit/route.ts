@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
+import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, verifySameOrigin } from "@/lib/security";
@@ -57,11 +58,7 @@ export async function POST(
   const isResubmission = existing.status === MemoStatus.REVISION_REQUESTED;
   const clientIp = getClientIp(request);
 
-  const settings = await prisma.appSetting.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const settings = await getAppSettingsCached();
 
   const updatedMemo = await prisma.$transaction(async (tx) => {
     await tx.approvalToken.updateMany({
@@ -110,6 +107,8 @@ export async function POST(
 
     return memo;
   });
+
+  invalidateMemosCache();
 
   const dispatchInfo = await issueStepTokenAndDispatchEmail({
     memoId,

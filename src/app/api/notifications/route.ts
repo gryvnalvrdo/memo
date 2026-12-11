@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { serializeNotification } from "@/lib/serializers";
+import { getTopNotificationsCached } from "@/lib/master-data";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -9,18 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const [notifications, unreadCount] = await Promise.all([
-    prisma.notification.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 25,
-    }),
-    prisma.notification.count({
-      where: { isRead: false },
-    }),
-  ]);
+  const data = await getTopNotificationsCached();
 
-  return NextResponse.json({
-    notifications: notifications.map(serializeNotification),
-    unreadCount,
-  });
+  return NextResponse.json(data);
 }

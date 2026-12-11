@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth";
+import { getAppSettingsCached } from "@/lib/master-data";
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
@@ -54,11 +55,7 @@ export async function POST(
   const approverEmail = step === 1 ? memo.approver1Email : memo.approver2Email;
   const approverTitle = step === 1 ? memo.approver1Title : memo.approver2Title;
 
-  const settings = await prisma.appSetting.upsert({
-    where: { id: 1 },
-    update: {},
-    create: { id: 1 },
-  });
+  const settings = await getAppSettingsCached();
 
   await prisma.approvalLog.create({
     data: {

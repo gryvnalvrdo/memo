@@ -7,9 +7,7 @@ export const loginSchema = z.object({
 
 export const memoInputSchema = z.object({
   divisi: z.string().trim().min(1, "Divisi wajib diisi.").max(30),
-  cluster: z.enum(["HEAD_OFFICE", "KOTAMOBAGU", "BOLANG_MONGONDOW"], {
-    message: "Cluster tidak valid.",
-  }),
+  cluster: z.string().trim().min(1, "Cluster wajib dipilih.").max(80),
   tanggalSurat: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal surat tidak valid (YYYY-MM-DD)."),
@@ -28,17 +26,21 @@ export const memoInputSchema = z.object({
     .trim()
     .min(1, "Tujuan surat wajib diisi (misal: FA).")
     .max(60),
-  ditujukanScope: z.enum(["HO", "CLUSTER"], {
-    message: "Pilih HO atau Cluster untuk tujuan surat.",
-  }),
+  ditujukanScope: z
+    .string()
+    .trim()
+    .min(1, "Lingkup tujuan surat wajib dipilih.")
+    .max(40),
   dariUnit: z
     .string()
     .trim()
     .min(1, "Pengirim surat wajib diisi (misal: HRD).")
     .max(60),
-  dariScope: z.enum(["HO", "CLUSTER"], {
-    message: "Pilih HO atau Cluster untuk pengirim surat.",
-  }),
+  dariScope: z
+    .string()
+    .trim()
+    .min(1, "Lingkup pengirim surat wajib dipilih.")
+    .max(40),
   perihalSurat: z
     .string()
     .trim()
@@ -53,7 +55,7 @@ export const memoInputSchema = z.object({
     .string()
     .trim()
     .min(2, "Kategori biaya wajib diisi.")
-    .max(160),
+    .max(180),
   totalBiaya: z.coerce
     .number()
     .min(0, "Total biaya tidak boleh negatif.")
@@ -133,6 +135,7 @@ export const settingsSchema = z.object({
     ),
   closingText: z.string().trim().min(10, "Kalimat penutup minimal 10 karakter.").max(1000),
   profileName: z.string().trim().min(2, "Nama pembuat surat minimal 2 karakter.").max(120).optional(),
+  nextSequenceNumber: z.coerce.number().int().min(1).max(999999).optional(),
 });
 
 export const changePasswordSchema = z.object({
@@ -145,4 +148,51 @@ export const changePasswordSchema = z.object({
 
 export const testEmailSchema = z.object({
   to: z.string().trim().email("Alamat email tujuan tidak valid.").max(160),
+});
+
+export const masterClusterSchema = z.object({
+  name: z.string().trim().min(2, "Nama cluster minimal 2 karakter.").max(80),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+
+export const masterScopeSchema = z.object({
+  name: z.string().trim().min(1, "Nama lingkup wajib diisi.").max(40),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+
+export const masterCostCategorySchema = z.object({
+  code: z.string().trim().max(30).optional().default(""),
+  name: z.string().trim().min(2, "Nama kategori biaya minimal 2 karakter.").max(140),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+
+export const masterUnitSchema = z.object({
+  name: z.string().trim().min(1, "Nama divisi/unit wajib diisi.").max(60),
+  kind: z.enum(["ALL", "DIVISION", "UNIT"]).optional().default("ALL"),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+
+export const masterApproverSchema = z.object({
+  step: z.coerce.number().int().refine((v) => v === 1 || v === 2, {
+    message: "Tahap atasan harus 1 atau 2.",
+  }),
+  title: z.string().trim().min(2, "Jabatan atasan minimal 2 karakter.").max(120),
+  name: z.string().trim().max(120).optional().default(""),
+  email: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .default("")
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Format email atasan tidak valid."
+    ),
+  isDefault: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
 });

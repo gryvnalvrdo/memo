@@ -1,0 +1,265 @@
+import { MemoStatus } from "@prisma/client";
+import { revalidateTag, unstable_cache } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import {
+  serializeMemoRow,
+  serializeNotification,
+  serializeSettings,
+} from "@/lib/serializers";
+
+export interface MasterClusterItem {
+  id: string;
+  name: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MasterScopeItem {
+  id: string;
+  name: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MasterCostCategoryItem {
+  id: string;
+  code: string;
+  name: string;
+  value: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MasterUnitItem {
+  id: string;
+  name: string;
+  kind: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MasterApproverItem {
+  id: string;
+  step: number;
+  title: string;
+  name: string;
+  email: string;
+  isDefault: boolean;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MasterDataBundle {
+  clusters: MasterClusterItem[];
+  scopes: MasterScopeItem[];
+  costCategories: MasterCostCategoryItem[];
+  units: MasterUnitItem[];
+  approvers: MasterApproverItem[];
+}
+
+export const getMasterDataCached = unstable_cache(
+  async (): Promise<MasterDataBundle> => {
+    const [clusters, scopes, costCategories, units, approvers] =
+      await Promise.all([
+        prisma.masterCluster.findMany({
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        }),
+        prisma.masterScope.findMany({
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        }),
+        prisma.masterCostCategory.findMany({
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        }),
+        prisma.masterUnit.findMany({
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        }),
+        prisma.masterApprover.findMany({
+          orderBy: [{ step: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
+        }),
+      ]);
+
+    return {
+      clusters: clusters.map((c) => ({
+        id: c.id.toString(),
+        name: c.name,
+        isActive: c.isActive,
+        sortOrder: c.sortOrder,
+      })),
+      scopes: scopes.map((s) => ({
+        id: s.id.toString(),
+        name: s.name,
+        isActive: s.isActive,
+        sortOrder: s.sortOrder,
+      })),
+      costCategories: costCategories.map((cat) => ({
+        id: cat.id.toString(),
+        code: cat.code,
+        name: cat.name,
+        value: cat.value,
+        isActive: cat.isActive,
+        sortOrder: cat.sortOrder,
+      })),
+      units: units.map((u) => ({
+        id: u.id.toString(),
+        name: u.name,
+        kind: u.kind,
+        isActive: u.isActive,
+        sortOrder: u.sortOrder,
+      })),
+      approvers: approvers.map((a) => ({
+        id: a.id.toString(),
+        step: a.step,
+        title: a.title,
+        name: a.name,
+        email: a.email,
+        isDefault: a.isDefault,
+        isActive: a.isActive,
+        sortOrder: a.sortOrder,
+      })),
+    };
+  },
+  ["master-data-v1"],
+  { revalidate: 60, tags: ["master-data"] }
+);
+
+export async function getActiveMasterDataCached(): Promise<MasterDataBundle> {
+  const all = await getMasterDataCached();
+  return {
+    clusters: all.clusters.filter((c) => c.isActive),
+    scopes: all.scopes.filter((s) => s.isActive),
+    costCategories: all.costCategories.filter((c) => c.isActive),
+    units: all.units.filter((u) => u.isActive),
+    approvers: all.approvers.filter((a) => a.isActive),
+  };
+}
+
+export const getAppSettingsCached = unstable_cache(
+  async () => {
+    const existing = await prisma.appSetting.findUnique({ where: { id: 1 } });
+    if (existing) return serializeSettings(existing);
+
+    const created = await prisma.appSetting.upsert({
+      where: { id: 1 },
+      update: {},
+      create: { id: 1 },
+    });
+    return serializeSettings(created);
+  },
+  ["app-settings-v1"],
+  { revalidate: 60, tags: ["app-settings"] }
+);
+
+export function invalidateMasterDataCache() {
+  revalidateTag("master-data");
+}
+
+export function invalidateAppSettingsCache() {
+  revalidateTag("app-settings");
+}
+
+export const getTopNotificationsCached = unstable_cache(
+  async () => {
+    const [notifications, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 25,
+      }),
+      prisma.notification.count({
+        where: { isRead: false },
+      }),
+    ]);
+
+    return {
+      notifications: notifications.map(serializeNotification),
+      unreadCount,
+    };
+  },
+  ["notifications-top25-v1"],
+  { revalidate: 30, tags: ["notifications"] }
+);
+
+export function invalidateNotificationsCache() {
+  revalidateTag("notifications");
+}
+
+export const getMemoCounterCached = unstable_cache(
+  async (): Promise<number> => {
+    const counter = await prisma.memoCounter.findUnique({ where: { id: 1 } });
+    return counter?.lastNumber ?? 0;
+  },
+  ["memo-counter-v1"],
+  { revalidate: 30, tags: ["memo-counter"] }
+);
+
+export function invalidateMemoCounterCache() {
+  revalidateTag("memo-counter");
+}
+
+export const getDashboardSnapshotCached = unstable_cache(
+  async () => {
+    const [memos, groupedCounts] = await Promise.all([
+      prisma.memo.findMany({
+        select: {
+          id: true,
+          nomorSurat: true,
+          cluster: true,
+          tanggalSurat: true,
+          suratDitujukan: true,
+          suratDari: true,
+          perihalSurat: true,
+          totalBiaya: true,
+          status: true,
+          lastRevisionNote: true,
+          lastRevisionBy: true,
+          updatedAt: true,
+        },
+        orderBy: [{ updatedAt: "desc" }],
+        take: 200,
+      }),
+      prisma.memo.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const sorted = [...memos].sort((a, b) => {
+      const aRev = a.status === MemoStatus.REVISION_REQUESTED ? 0 : 1;
+      const bRev = b.status === MemoStatus.REVISION_REQUESTED ? 0 : 1;
+      if (aRev !== bRev) return aRev - bRev;
+      return b.updatedAt.getTime() - a.updatedAt.getTime();
+    });
+
+    const countMap = new Map<MemoStatus, number>();
+    for (const row of groupedCounts) {
+      countMap.set(row.status, row._count._all);
+    }
+
+    const draft = countMap.get(MemoStatus.DRAFT) ?? 0;
+    const revision = countMap.get(MemoStatus.REVISION_REQUESTED) ?? 0;
+    const pending1 = countMap.get(MemoStatus.PENDING_APPROVAL_1) ?? 0;
+    const pending2 = countMap.get(MemoStatus.PENDING_APPROVAL_2) ?? 0;
+    const approved = countMap.get(MemoStatus.APPROVED) ?? 0;
+    const rejected = countMap.get(MemoStatus.REJECTED) ?? 0;
+    const total = draft + revision + pending1 + pending2 + approved + rejected;
+
+    return {
+      initialMemos: sorted.map(serializeMemoRow),
+      initialCounts: {
+        total,
+        needAction: draft + revision,
+        revision,
+        draft,
+        pending1,
+        pending2,
+        approved,
+        rejected,
+      },
+    };
+  },
+  ["dashboard-memos-v1"],
+  { revalidate: 30, tags: ["memos"] }
+);
+
+export function invalidateMemosCache() {
+  revalidateTag("memos");
+}
