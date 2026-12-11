@@ -9,9 +9,37 @@ const inter = Inter({
   display: "swap",
 });
 
+const appUrl =
+  process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://memo-gmm.vercel.app";
+
 export const metadata: Metadata = {
-  title: "Memo Internal HRD",
-  description: "Sistem Pengajuan dan Persetujuan Memo Internal HRD",
+  metadataBase: new URL(appUrl),
+  title: {
+    default: "Memo GMM",
+    template: "%s | Memo GMM",
+  },
+  description:
+    "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
+  icons: {
+    icon: [{ url: "/gmm-logo.jpg", type: "image/jpeg" }],
+    shortcut: ["/gmm-logo.jpg"],
+    apple: [{ url: "/gmm-logo.jpg", type: "image/jpeg" }],
+  },
+  openGraph: {
+    title: "Memo GMM",
+    description:
+      "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
+    siteName: "Memo GMM",
+    type: "website",
+    images: [{ url: "/gmm-logo.jpg", alt: "Logo Memo GMM" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "Memo GMM",
+    description:
+      "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
+    images: ["/gmm-logo.jpg"],
+  },
 };
 
 export default function RootLayout({

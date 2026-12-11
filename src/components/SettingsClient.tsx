@@ -1,18 +1,28 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
+  Check,
   CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
   FileText,
   KeyRound,
   LogOut,
   Mail,
-  Plus,
+  MoreHorizontal,
+  RefreshCw,
   Save,
+  Search,
   Send,
   ShieldCheck,
   UserCheck,
+  UserCog,
+  UserMinus,
+  UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import {
   SegmentedTabs,
@@ -53,9 +63,60 @@ interface SettingsClientProps {
 type SettingsTabKey = "profile" | "pdf" | "email" | "users";
 
 const ROLE_OPTIONS = [
-  { value: "HRD", label: "Staf HRD (Buat & Pantau Memo)" },
-  { value: "ADMIN", label: "Admin HRD (Akses Penuh)" },
+  { value: "HRD", label: "Staf HRD", badge: "Buat & Pantau Memo" },
+  { value: "ADMIN", label: "Admin HRD", badge: "Akses Penuh" },
 ] as const;
+
+function generateStrongPassword(length = 12): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*?";
+  const all = upper + lower + digits + symbols;
+
+  const bytes = new Uint32Array(Math.max(length, 8) * 2);
+  window.crypto.getRandomValues(bytes);
+
+  const chars = [
+    upper[bytes[0] % upper.length],
+    lower[bytes[1] % lower.length],
+    digits[bytes[2] % digits.length],
+    symbols[bytes[3] % symbols.length],
+  ];
+
+  for (let i = chars.length; i < Math.max(length, 8); i++) {
+    chars.push(all[bytes[i] % all.length]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[chars.length + i] % (i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+
+  return chars.join("");
+}
+
+function getInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "HR";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function SettingsClient({
   initialSettings,
@@ -136,14 +197,77 @@ export function SettingsClient({
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserRole, setNewUserRole] = useState<"ADMIN" | "HRD">("HRD");
   const [newUserPassword, setNewUserPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [copiedNewPassword, setCopiedNewPassword] = useState(false);
   const [creatingUser, setCreatingUser] = useState(false);
+  const [createdAccountInfo, setCreatedAccountInfo] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    role: "ADMIN" | "HRD";
+  } | null>(null);
+  const [copiedHandover, setCopiedHandover] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
   const [userActionBusyId, setUserActionBusyId] = useState<string | null>(null);
-  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [openMenuUserId, setOpenMenuUserId] = useState<string | null>(null);
+  const [resetModalUser, setResetModalUser] = useState<ManagedUserItem | null>(
+    null
+  );
   const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [copiedResetPassword, setCopiedResetPassword] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    user: ManagedUserItem;
+    type: "toggleActive" | "toggleRole";
+  } | null>(null);
   const [usersMsg, setUsersMsg] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleOutsideClick(event: MouseEvent) {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setOpenMenuUserId(null);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpenMenuUserId(null);
+        setResetModalUser(null);
+        setConfirmModal(null);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const userSummary = useMemo(() => {
+    let adminCount = 0;
+    let staffCount = 0;
+    for (const u of users) {
+      if (u.role === "ADMIN") adminCount++;
+      else staffCount++;
+    }
+    return { total: users.length, adminCount, staffCount };
+  }, [users]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    );
+  }, [users, userSearch]);
 
   const tabItems = useMemo<Array<SegmentedTabItem<SettingsTabKey>>>(() => {
     const base: Array<SegmentedTabItem<SettingsTabKey>> = [
@@ -354,15 +478,19 @@ export function SettingsClient({
     event.preventDefault();
     setCreatingUser(true);
     setUsersMsg(null);
+    const submittedName = newUserName.trim();
+    const submittedEmail = newUserEmail.trim();
+    const submittedRole = newUserRole;
+    const submittedPassword = newUserPassword;
     try {
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: newUserName.trim(),
-          email: newUserEmail.trim(),
-          role: newUserRole,
-          password: newUserPassword,
+          name: submittedName,
+          email: submittedEmail,
+          role: submittedRole,
+          password: submittedPassword,
         }),
       });
       const data = await res.json();
@@ -377,10 +505,19 @@ export function SettingsClient({
       setNewUserEmail("");
       setNewUserPassword("");
       setNewUserRole("HRD");
+      setShowNewPassword(false);
+      setCopiedNewPassword(false);
+      setCreatedAccountInfo({
+        name: submittedName,
+        email: data.user.email,
+        password: submittedPassword,
+        role: submittedRole,
+      });
+      setCopiedHandover(false);
       await refreshUsers();
       setUsersMsg({
         type: "success",
-        text: `Akun ${data.user.email} berhasil dibuat.`,
+        text: `Akun ${data.user.email} berhasil dibuat dan siap digunakan.`,
       });
     } catch {
       setUsersMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
@@ -410,8 +547,12 @@ export function SettingsClient({
         });
         return;
       }
-      setResetTargetId(null);
+      setResetModalUser(null);
       setResetPasswordValue("");
+      setShowResetPassword(false);
+      setCopiedResetPassword(false);
+      setConfirmModal(null);
+      setOpenMenuUserId(null);
       await refreshUsers();
       setUsersMsg({ type: "success", text: successText });
     } catch {
@@ -437,7 +578,15 @@ export function SettingsClient({
       <SegmentedTabs
         items={tabItems}
         value={activeTab}
-        onChange={setActiveTab}
+        onChange={(nextTab) => {
+          setActiveTab(nextTab);
+          if (nextTab !== "users") {
+            setCreatedAccountInfo(null);
+            setOpenMenuUserId(null);
+            setResetModalUser(null);
+            setConfirmModal(null);
+          }
+        }}
         ariaLabel="Bagian Pengaturan Sistem"
       />
 
@@ -954,263 +1103,783 @@ export function SettingsClient({
             </div>
           )}
 
-          <div className="rounded-lg border border-[#e5e5e0] bg-white overflow-hidden">
-            <div className="border-b border-[#e5e5e0] bg-[#fafaf8] px-5 py-4">
+          {/* Card 1: Tambah Akun Baru */}
+          <div className="rounded-lg border border-[#e5e5e0] bg-white">
+            <div className="rounded-t-lg border-b border-[#e5e5e0] bg-[#fafaf8] px-5 py-4">
               <div className="flex items-center gap-2">
-                <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <UserPlus aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
                 <h2 className="text-sm font-semibold text-[#141517]">
                   Tambah Akun Staf / Admin HRD
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-[#575b61]">
-                Staf HRD dapat membuat, mengedit, dan mencetak memo; hanya Admin HRD yang dapat mengubah Data Master, Kop PDF, SMTP, dan Akun Pengguna.
+                Buat akun baru untuk tim HRD tanpa saling tumpang tindih. Setiap pengguna memiliki nama pembuat surat dan kata sandi masing-masing.
               </p>
             </div>
 
             <form
               onSubmit={handleCreateUser}
-              className="grid grid-cols-1 gap-3 border-b border-[#e5e5e0] bg-white p-5 sm:grid-cols-12 sm:items-end"
+              autoComplete="off"
+              className="space-y-4 p-5"
             >
-              <div className="sm:col-span-3">
-                <label
-                  htmlFor="newUserName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama Lengkap
-                </label>
-                <input
-                  id="newUserName"
-                  type="text"
-                  required
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  placeholder="Misal: Dyan Nizaqra…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="newUserName"
+                    className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="newUserName"
+                    name="create_staff_name"
+                    type="text"
+                    autoComplete="off"
+                    required
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                    placeholder="Contoh: Dyan Nizaqra Aditama"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="newUserEmail"
+                    className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                  >
+                    Email Masuk
+                  </label>
+                  <input
+                    id="newUserEmail"
+                    name="create_staff_email"
+                    type="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                    value={newUserEmail}
+                    onChange={(e) => setNewUserEmail(e.target.value)}
+                    placeholder="Contoh: staf.hrd@gmm.local"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="newUserRole"
+                    className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                  >
+                    Peran Akses
+                  </label>
+                  <SelectDropdown
+                    id="newUserRole"
+                    value={newUserRole}
+                    onChange={(val) =>
+                      setNewUserRole(val === "ADMIN" ? "ADMIN" : "HRD")
+                    }
+                    options={ROLE_OPTIONS}
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="newUserPassword"
+                      className="text-xs font-medium text-[#575b61]"
+                    >
+                      Kata Sandi Awal
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const generated = generateStrongPassword(12);
+                        setNewUserPassword(generated);
+                        setShowNewPassword(true);
+                        setCopiedNewPassword(false);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-[11px] font-medium text-[#141517] transition-colors hover:border-[#b5b5ac] hover:bg-white"
+                    >
+                      <RefreshCw aria-hidden="true" className="h-3 w-3 text-[#575b61]" />
+                      Buat Otomatis
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="newUserPassword"
+                      name="create_staff_password"
+                      type={showNewPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      placeholder="Minimal 8 karakter"
+                      className={`w-full rounded-lg border border-[#d6d6d0] bg-white py-2 pl-3 pr-20 text-sm text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none ${
+                        showNewPassword ? "font-mono" : ""
+                      }`}
+                    />
+                    <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+                      {newUserPassword && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (await copyToClipboard(newUserPassword)) {
+                              setCopiedNewPassword(true);
+                              setTimeout(() => setCopiedNewPassword(false), 2000);
+                            }
+                          }}
+                          title="Salin kata sandi"
+                          aria-label="Salin kata sandi"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517]"
+                        >
+                          {copiedNewPassword ? (
+                            <Check aria-hidden="true" className="h-3.5 w-3.5 text-[#17573e]" />
+                          ) : (
+                            <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        title={
+                          showNewPassword
+                            ? "Sembunyikan kata sandi"
+                            : "Tampilkan kata sandi"
+                        }
+                        aria-label={
+                          showNewPassword
+                            ? "Sembunyikan kata sandi"
+                            : "Tampilkan kata sandi"
+                        }
+                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517]"
+                      >
+                        {showNewPassword ? (
+                          <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#787d85]">
+                    Pengguna dapat langsung mengganti sandi sendiri setelah login melalui menu Profil &amp; Keamanan.
+                  </p>
+                </div>
               </div>
 
-              <div className="sm:col-span-3">
-                <label
-                  htmlFor="newUserEmail"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Email Masuk
-                </label>
-                <input
-                  id="newUserEmail"
-                  type="email"
-                  required
-                  spellCheck={false}
-                  value={newUserEmail}
-                  onChange={(e) => setNewUserEmail(e.target.value)}
-                  placeholder="staf@gmm.local…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="newUserPassword"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Kata Sandi Awal
-                </label>
-                <input
-                  id="newUserPassword"
-                  type="password"
-                  minLength={8}
-                  required
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  placeholder="Min. 8 karakter"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="newUserRole"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Peran
-                </label>
-                <SelectDropdown
-                  id="newUserRole"
-                  value={newUserRole}
-                  onChange={(val) =>
-                    setNewUserRole(val === "ADMIN" ? "ADMIN" : "HRD")
-                  }
-                  options={ROLE_OPTIONS}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
+              <div className="flex flex-col gap-3 border-t border-[#efefec] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-[#575b61]">
+                  {newUserRole === "ADMIN"
+                    ? "Admin HRD memiliki akses penuh ke Memo, Data Master, Log Aktivitas, Kop PDF, dan Akun Pengguna."
+                    : "Staf HRD dapat membuat, mengedit, dan mencetak memo; menu Data Master dan Log Aktivitas disembunyikan."}
+                </p>
                 <button
                   type="submit"
                   disabled={creatingUser}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                  className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
                 >
-                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  <UserPlus aria-hidden="true" className="h-4 w-4" />
                   {creatingUser ? "Menyimpan…" : "Buat Akun"}
                 </button>
               </div>
             </form>
 
-            <div className="overflow-x-auto">
+            {createdAccountInfo && (
+              <div className="rounded-b-lg border-t border-[#cce6d9] bg-[#f4faf7] px-5 py-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17573e]">
+                      <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                      Kredensial Login Akun Baru (Bagikan ke Pemilik Akun)
+                    </div>
+                    <p className="text-xs text-[#141517]">
+                      <strong>{createdAccountInfo.name}</strong> (
+                      {createdAccountInfo.role === "ADMIN"
+                        ? "Admin HRD"
+                        : "Staf HRD"}
+                      ) &middot; Email:{" "}
+                      <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] border border-[#cce6d9]">
+                        {createdAccountInfo.email}
+                      </code>{" "}
+                      &middot; Sandi Awal:{" "}
+                      <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] border border-[#cce6d9]">
+                        {createdAccountInfo.password}
+                      </code>
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const text = `Akun Memo GMM (${
+                          createdAccountInfo.role === "ADMIN"
+                            ? "Admin HRD"
+                            : "Staf HRD"
+                        })\nNama: ${createdAccountInfo.name}\nEmail: ${
+                          createdAccountInfo.email
+                        }\nKata Sandi Awal: ${createdAccountInfo.password}`;
+                        if (await copyToClipboard(text)) {
+                          setCopiedHandover(true);
+                          setTimeout(() => setCopiedHandover(false), 2000);
+                        }
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#b4dcc8] bg-white px-3 py-1.5 text-xs font-medium text-[#17573e] hover:bg-[#edf7f2]"
+                    >
+                      {copiedHandover ? (
+                        <>
+                          <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                          Tersalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                          Salin Info Login
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreatedAccountInfo(null)}
+                      aria-label="Tutup ringkasan kredensial"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[#e5e5e0] bg-white text-[#575b61] hover:text-[#141517]"
+                    >
+                      <X aria-hidden="true" className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Card 2: Daftar Akun Pengguna (Jakob's Law + Miller's Law) */}
+          <div
+            ref={menuContainerRef}
+            className="rounded-lg border border-[#e5e5e0] bg-white"
+          >
+            <div className="flex flex-col gap-3 rounded-t-lg border-b border-[#e5e5e0] bg-[#fafaf8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Daftar Akun Pengguna
+                </h2>
+                <p className="mt-0.5 text-xs text-[#575b61] tabular-nums">
+                  {userSummary.total} Akun &middot; {userSummary.adminCount} Admin HRD &middot; {userSummary.staffCount} Staf HRD
+                </p>
+              </div>
+
+              {users.length >= 4 && (
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#787d85]"
+                  />
+                  <input
+                    type="search"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Cari nama atau email…"
+                    aria-label="Cari nama atau email pengguna"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="overflow-x-auto md:overflow-visible">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
                 <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
                   <tr>
-                    <th className="px-5 py-3">Nama & Email</th>
+                    <th className="px-5 py-3">Pengguna</th>
                     <th className="px-4 py-3">Peran</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Kelola Akses</th>
+                    <th className="px-5 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
-                  {users.map((u) => {
-                    const isSelf = u.id === currentUserId;
-                    const busy = userActionBusyId === u.id;
-                    const isResetting = resetTargetId === u.id;
-                    return (
-                      <tr key={u.id} className="hover:bg-[#fafaf8]">
-                        <td className="px-5 py-3.5 align-top">
-                          <div className="text-xs font-semibold text-[#141517]">
-                            {u.name}
-                            {isSelf && (
-                              <span className="ml-2 rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
-                                Akun Anda
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-5 py-8 text-center text-xs text-[#575b61]"
+                      >
+                        Tidak ada akun yang cocok dengan kata kunci &ldquo;{userSearch}&rdquo;.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const isSelf = u.id === currentUserId;
+                      const busy = userActionBusyId === u.id;
+                      const menuOpen = openMenuUserId === u.id;
+                      return (
+                        <tr key={u.id} className="hover:bg-[#fafaf8]">
+                          <td className="px-5 py-3.5 align-middle">
+                            <div className="flex items-center gap-3">
+                              <span
+                                aria-hidden="true"
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e5e5e0] bg-[#f6f6f4] text-xs font-semibold text-[#141517]"
+                              >
+                                {getInitials(u.name)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate text-sm font-medium text-[#141517]">
+                                    {u.name}
+                                  </span>
+                                  {isSelf && (
+                                    <span className="rounded border border-[#e5e5e0] bg-[#f6f6f4] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
+                                      Akun Anda
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate text-xs text-[#575b61]">
+                                  {u.email}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle">
+                            {u.role === "ADMIN" ? (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-[#d6d6d0] bg-[#f1f1ed] px-2.5 py-1 text-xs font-medium text-[#141517]">
+                                <ShieldCheck
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5 text-[#575b61]"
+                                />
+                                Admin HRD
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61]">
+                                Staf HRD
                               </span>
                             )}
-                          </div>
-                          <div className="mt-0.5 text-xs text-[#575b61]">
-                            {u.email}
-                          </div>
-                          {isResetting && (
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <input
-                                type="password"
-                                minLength={8}
-                                value={resetPasswordValue}
-                                onChange={(e) =>
-                                  setResetPasswordValue(e.target.value)
-                                }
-                                placeholder="Kata sandi baru (min. 8 karakter)"
-                                className="rounded-md border border-[#d6d6d0] bg-white px-2.5 py-1 text-xs text-[#141517] focus:border-[#18191c] focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                disabled={
-                                  busy || resetPasswordValue.length < 8
-                                }
-                                onClick={() =>
-                                  handlePatchUser(
-                                    u.id,
-                                    { newPassword: resetPasswordValue },
-                                    `Kata sandi ${u.email} berhasil direset.`
-                                  )
-                                }
-                                className="cursor-pointer rounded-md bg-[#18191c] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-50"
-                              >
-                                Simpan Sandi
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setResetTargetId(null);
-                                  setResetPasswordValue("");
-                                }}
-                                className="cursor-pointer rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61]"
-                              >
-                                Batal
-                              </button>
-                            </div>
-                          )}
-                        </td>
+                          </td>
 
-                        <td className="px-4 py-3.5 align-top">
-                          <span className="inline-flex rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-xs font-medium text-[#141517]">
-                            {u.role === "ADMIN" ? "Admin HRD" : "Staf HRD"}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3.5 align-top">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                              u.isActive
-                                ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                                : "border-[#e2e2dc] bg-[#f1f1ed] text-[#575b61]"
-                            }`}
-                          >
+                          <td className="px-4 py-3.5 align-middle">
                             <span
-                              aria-hidden="true"
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                u.isActive ? "bg-[#1e6f50]" : "bg-[#787d85]"
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                u.isActive
+                                  ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                                  : "border-[#e2e2dc] bg-[#f1f1ed] text-[#575b61]"
                               }`}
-                            />
-                            {u.isActive ? "Aktif" : "Nonaktif"}
-                          </span>
-                        </td>
-
-                        <td className="px-5 py-3.5 align-top text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handlePatchUser(
-                                  u.id,
-                                  { role: u.role === "ADMIN" ? "HRD" : "ADMIN" },
-                                  `Peran ${u.email} diubah.`
-                                )
-                              }
-                              className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-50"
                             >
-                              {u.role === "ADMIN"
-                                ? "Jadikan Staf HRD"
-                                : "Jadikan Admin"}
-                            </button>
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  u.isActive ? "bg-[#1e6f50]" : "bg-[#787d85]"
+                                }`}
+                              />
+                              {u.isActive ? "Aktif" : "Nonaktif"}
+                            </span>
+                          </td>
 
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                setResetTargetId(u.id);
-                                setResetPasswordValue("");
-                              }}
-                              className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-50"
-                            >
-                              Reset Sandi
-                            </button>
-
-                            {!isSelf && (
+                          <td className="px-5 py-3.5 align-middle text-right">
+                            {isSelf ? (
                               <button
                                 type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handlePatchUser(
-                                    u.id,
-                                    { isActive: !u.isActive },
-                                    u.isActive
-                                      ? `Akun ${u.email} dinonaktifkan.`
-                                      : `Akun ${u.email} diaktifkan kembali.`
-                                  )
-                                }
-                                className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
-                                  u.isActive
-                                    ? "border-[#f2d0d0] bg-white text-[#8f2d2d] hover:bg-[#fdf0f0]"
-                                    : "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                                }`}
+                                onClick={() => setActiveTab("profile")}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
                               >
-                                {u.isActive ? "Nonaktifkan" : "Aktifkan"}
+                                <KeyRound
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5 text-[#575b61]"
+                                />
+                                Kelola di Profil
                               </button>
+                            ) : (
+                              <div className="relative inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setOpenMenuUserId(null);
+                                    setResetModalUser(u);
+                                    setResetPasswordValue("");
+                                    setShowResetPassword(false);
+                                    setCopiedResetPassword(false);
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-50"
+                                >
+                                  <KeyRound
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 text-[#575b61]"
+                                  />
+                                  Reset Sandi
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={`Menu aksi lainnya untuk ${u.name}`}
+                                  aria-expanded={menuOpen}
+                                  aria-haspopup="menu"
+                                  onClick={() =>
+                                    setOpenMenuUserId(menuOpen ? null : u.id)
+                                  }
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517] disabled:opacity-50"
+                                >
+                                  <MoreHorizontal
+                                    aria-hidden="true"
+                                    className="h-4 w-4"
+                                  />
+                                </button>
+
+                                {menuOpen && (
+                                  <div
+                                    role="menu"
+                                    className="absolute right-0 top-full z-30 mt-1.5 w-52 rounded-lg border border-[#dcdcd6] bg-white p-1 text-left shadow-[0_10px_30px_-10px_rgba(20,21,23,0.16)]"
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuUserId(null);
+                                        setConfirmModal({
+                                          user: u,
+                                          type: "toggleRole",
+                                        });
+                                      }}
+                                      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-[#141517] hover:bg-[#f6f6f4]"
+                                    >
+                                      <UserCog
+                                        aria-hidden="true"
+                                        className="h-3.5 w-3.5 text-[#575b61]"
+                                      />
+                                      {u.role === "ADMIN"
+                                        ? "Ubah ke Staf HRD"
+                                        : "Ubah ke Admin HRD"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuUserId(null);
+                                        setConfirmModal({
+                                          user: u,
+                                          type: "toggleActive",
+                                        });
+                                      }}
+                                      className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium ${
+                                        u.isActive
+                                          ? "text-[#8f2d2d] hover:bg-[#fdf0f0]"
+                                          : "text-[#17573e] hover:bg-[#edf7f2]"
+                                      }`}
+                                    >
+                                      {u.isActive ? (
+                                        <>
+                                          <UserMinus
+                                            aria-hidden="true"
+                                            className="h-3.5 w-3.5"
+                                          />
+                                          Nonaktifkan Akun
+                                        </>
+                                      ) : (
+                                        <>
+                                          <UserCheck
+                                            aria-hidden="true"
+                                            className="h-3.5 w-3.5"
+                                          />
+                                          Aktifkan Kembali
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Reset Kata Sandi Pengguna */}
+      {resetModalUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141517]/40 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            if (userActionBusyId !== resetModalUser.id) {
+              setResetModalUser(null);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-[#e5e5e0] bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#e5e5e0] px-5 py-4">
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e5e5e0] bg-[#f6f6f4] text-xs font-semibold text-[#141517]"
+                >
+                  {getInitials(resetModalUser.name)}
+                </span>
+                <div>
+                  <h3
+                    id="reset-password-modal-title"
+                    className="text-sm font-semibold text-[#141517]"
+                  >
+                    Reset Kata Sandi
+                  </h3>
+                  <p className="text-xs text-[#575b61]">
+                    {resetModalUser.name} &middot; {resetModalUser.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal reset sandi"
+                onClick={() => setResetModalUser(null)}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#575b61] hover:bg-[#f6f6f4] hover:text-[#141517]"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (resetPasswordValue.length < 8) return;
+                handlePatchUser(
+                  resetModalUser.id,
+                  { newPassword: resetPasswordValue },
+                  `Kata sandi ${resetModalUser.email} berhasil direset dan semua sesi lamanya telah dicabut.`
+                );
+              }}
+              className="space-y-4 p-5"
+            >
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="modalResetPasswordInput"
+                    className="text-xs font-medium text-[#575b61]"
+                  >
+                    Kata Sandi Baru (Minimal 8 Karakter)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const generated = generateStrongPassword(12);
+                      setResetPasswordValue(generated);
+                      setShowResetPassword(true);
+                      setCopiedResetPassword(false);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-[11px] font-medium text-[#141517] hover:border-[#b5b5ac] hover:bg-white"
+                  >
+                    <RefreshCw aria-hidden="true" className="h-3 w-3 text-[#575b61]" />
+                    Buat Otomatis
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <input
+                    id="modalResetPasswordInput"
+                    type={showResetPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    value={resetPasswordValue}
+                    onChange={(e) => setResetPasswordValue(e.target.value)}
+                    placeholder="Masukkan atau buat sandi baru…"
+                    className={`w-full rounded-lg border border-[#d6d6d0] bg-white py-2 pl-3 pr-20 text-sm text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none ${
+                      showResetPassword ? "font-mono" : ""
+                    }`}
+                  />
+                  <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+                    {resetPasswordValue && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (await copyToClipboard(resetPasswordValue)) {
+                            setCopiedResetPassword(true);
+                            setTimeout(
+                              () => setCopiedResetPassword(false),
+                              2000
+                            );
+                          }
+                        }}
+                        title="Salin kata sandi baru"
+                        aria-label="Salin kata sandi baru"
+                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517]"
+                      >
+                        {copiedResetPassword ? (
+                          <Check
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 text-[#17573e]"
+                          />
+                        ) : (
+                          <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPassword((prev) => !prev)}
+                      title={
+                        showResetPassword
+                          ? "Sembunyikan kata sandi"
+                          : "Tampilkan kata sandi"
+                      }
+                      aria-label={
+                        showResetPassword
+                          ? "Sembunyikan kata sandi"
+                          : "Tampilkan kata sandi"
+                      }
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517]"
+                    >
+                      {showResetPassword ? (
+                        <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#787d85]">
+                  Menyimpan kata sandi baru akan otomatis mengeluarkan semua sesi login milik {resetModalUser.name}. Pengguna tetap dapat mengganti sandi secara mandiri nanti di Profil &amp; Keamanan.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#efefec] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setResetModalUser(null)}
+                  className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-3.5 py-2 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    userActionBusyId === resetModalUser.id ||
+                    resetPasswordValue.length < 8
+                  }
+                  className="cursor-pointer rounded-lg bg-[#18191c] px-4 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-50"
+                >
+                  {userActionBusyId === resetModalUser.id
+                    ? "Menyimpan…"
+                    : "Simpan Sandi Baru"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Konfirmasi Ubah Peran / Status Akun */}
+      {confirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-user-action-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141517]/40 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            if (userActionBusyId !== confirmModal.user.id) {
+              setConfirmModal(null);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-[#e5e5e0] bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#e5e5e0] px-5 py-4">
+              <div>
+                <h3
+                  id="confirm-user-action-title"
+                  className="text-sm font-semibold text-[#141517]"
+                >
+                  {confirmModal.type === "toggleRole"
+                    ? "Konfirmasi Perubahan Peran"
+                    : confirmModal.user.isActive
+                      ? "Nonaktifkan Akun Pengguna"
+                      : "Aktifkan Kembali Akun"}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#575b61]">
+                  {confirmModal.user.name} &middot; {confirmModal.user.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup konfirmasi"
+                onClick={() => setConfirmModal(null)}
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#575b61] hover:bg-[#f6f6f4] hover:text-[#141517]"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <p className="text-xs leading-relaxed text-[#575b61]">
+                {confirmModal.type === "toggleRole"
+                  ? confirmModal.user.role === "ADMIN"
+                    ? `Akun ${confirmModal.user.name} akan diubah menjadi Staf HRD (hanya dapat membuat, mengedit, dan mencetak memo; tanpa akses Data Master, Log Aktivitas, dan Pengaturan Sistem).`
+                    : `Akun ${confirmModal.user.name} akan dinaikkan menjadi Admin HRD dengan akses penuh ke seluruh sistem termasuk Data Master dan Akun Pengguna.`
+                  : confirmModal.user.isActive
+                    ? `Akun ${confirmModal.user.name} akan dinonaktifkan dan sesi aktifnya langsung dikeluarkan sehingga tidak dapat masuk ke portal Memo GMM.`
+                    : `Akun ${confirmModal.user.name} akan diaktifkan kembali sehingga dapat masuk menggunakan kata sandi yang tersimpan.`}
+              </p>
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#efefec] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal(null)}
+                  className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-3.5 py-2 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={userActionBusyId === confirmModal.user.id}
+                  onClick={() => {
+                    const target = confirmModal.user;
+                    if (confirmModal.type === "toggleRole") {
+                      const nextRole =
+                        target.role === "ADMIN" ? "HRD" : "ADMIN";
+                      handlePatchUser(
+                        target.id,
+                        { role: nextRole },
+                        `Peran ${target.email} diubah menjadi ${
+                          nextRole === "ADMIN" ? "Admin HRD" : "Staf HRD"
+                        }.`
+                      );
+                    } else {
+                      const nextActive = !target.isActive;
+                      handlePatchUser(
+                        target.id,
+                        { isActive: nextActive },
+                        nextActive
+                          ? `Akun ${target.email} diaktifkan kembali.`
+                          : `Akun ${target.email} dinonaktifkan.`
+                      );
+                    }
+                  }}
+                  className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-medium text-white disabled:opacity-50 ${
+                    confirmModal.type === "toggleActive" &&
+                    confirmModal.user.isActive
+                      ? "bg-[#8f2d2d] hover:bg-[#752323]"
+                      : "bg-[#18191c] hover:bg-[#2b2d33]"
+                  }`}
+                >
+                  {userActionBusyId === confirmModal.user.id
+                    ? "Memproses…"
+                    : confirmModal.type === "toggleRole"
+                      ? "Ya, Ubah Peran"
+                      : confirmModal.user.isActive
+                        ? "Ya, Nonaktifkan"
+                        : "Ya, Aktifkan"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

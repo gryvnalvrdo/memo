@@ -49,7 +49,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/") ||
     pathname.startsWith("/approve/") ||
     pathname.startsWith("/_next/") ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    pathname === "/gmm-logo.jpg"
   ) {
     return NextResponse.next();
   }
@@ -95,5 +96,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/|approve/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|gmm-logo.jpg|api/|approve/).*)"],
 };
