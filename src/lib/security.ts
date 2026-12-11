@@ -262,3 +262,41 @@ export function verifySameOrigin(request: NextRequest | Request): boolean {
 
   return true;
 }
+
+export function signAttachmentAccess(attachmentId: bigint, memoId: bigint): string {
+  return crypto
+    .createHmac("sha256", getSessionSecretBytes())
+    .update(`attachment:${attachmentId.toString()}:${memoId.toString()}`)
+    .digest("base64url");
+}
+
+export function verifyAttachmentAccess(
+  attachmentId: bigint,
+  memoId: bigint,
+  sig: string
+): boolean {
+  if (!sig) return false;
+  try {
+    const expected = signAttachmentAccess(attachmentId, memoId);
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const providedBuf = Buffer.from(sig, "utf8");
+    if (expectedBuf.length !== providedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(expectedBuf, providedBuf);
+  } catch {
+    return false;
+  }
+}
+
+export function buildSignedAttachmentUrl(
+  baseUrl: string,
+  attachmentId: bigint,
+  memoId: bigint,
+  options?: { view?: boolean }
+): string {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const sig = signAttachmentAccess(attachmentId, memoId);
+  const viewSuffix = options?.view ? "&view=1" : "";
+  return `${cleanBase}/api/attachments/${attachmentId.toString()}?sig=${encodeURIComponent(sig)}${viewSuffix}`;
+}

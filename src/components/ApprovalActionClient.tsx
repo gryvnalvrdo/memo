@@ -252,7 +252,9 @@ export function ApprovalActionClient({
                   {memo.attachments.map((att) => (
                     <a
                       key={att.id}
-                      href={`/api/attachments/${att.id}?token=${encodeURIComponent(token)}`}
+                      href={`/api/attachments/${att.id}?token=${encodeURIComponent(token)}&view=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#f0f0eb]"
                     >
                       <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />

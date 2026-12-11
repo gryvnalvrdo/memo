@@ -53,7 +53,6 @@ const nextConfig: NextConfig = {
       {
         source: "/api/attachments/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: "sandbox" },
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },

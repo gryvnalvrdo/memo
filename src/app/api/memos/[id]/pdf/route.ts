@@ -1,9 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getAppBaseUrl } from "@/lib/app-url";
 import { getSessionUser } from "@/lib/auth";
 import { getAppSettingsCached } from "@/lib/master-data";
 import { generateMemoPdf } from "@/lib/pdf";
 import { prisma } from "@/lib/prisma";
-import { hashToken, sanitizeFilename } from "@/lib/security";
+import {
+  buildSignedAttachmentUrl,
+  hashToken,
+  sanitizeFilename,
+} from "@/lib/security";
 
 export async function GET(
   request: NextRequest,
@@ -43,7 +48,7 @@ export async function GET(
           orderBy: { step: "asc" },
         },
         attachments: {
-          select: { fileName: true },
+          select: { id: true, fileName: true },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -55,6 +60,7 @@ export async function GET(
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
 
+  const baseUrl = getAppBaseUrl();
   const pdfBytes = await generateMemoPdf(
     {
       nomorSurat: memo.nomorSurat,
@@ -75,7 +81,10 @@ export async function GET(
       approver3Title: memo.approver3Title,
       approver3ApprovedAt: memo.approver3ApprovedAt,
       approvers: memo.approvers,
-      attachments: memo.attachments,
+      attachments: memo.attachments.map((a) => ({
+        fileName: a.fileName,
+        url: buildSignedAttachmentUrl(baseUrl, a.id, memo.id, { view: true }),
+      })),
     },
     {
       companyName: settings.companyName,

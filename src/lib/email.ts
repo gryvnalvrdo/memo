@@ -37,6 +37,7 @@ export interface EmailMemoSummary {
     approvedAt: Date | string;
   }>;
   attachmentNames?: string[];
+  attachments?: Array<{ fileName: string; url: string }>;
 }
 
 function getGmailUser(): string {
@@ -80,9 +81,11 @@ function getReplyToAddress(): string | undefined {
 
 function buildMemoRowsPlainText(memo: EmailMemoSummary): string {
   const attachmentText =
-    memo.attachmentNames && memo.attachmentNames.length > 0
-      ? memo.attachmentNames.join(", ")
-      : "Tidak ada lampiran";
+    memo.attachments && memo.attachments.length > 0
+      ? memo.attachments.map((a) => `${a.fileName} (${a.url})`).join("; ")
+      : memo.attachmentNames && memo.attachmentNames.length > 0
+        ? memo.attachmentNames.join(", ")
+        : "Tidak ada lampiran";
 
   return [
     `Nomor Surat      : ${memo.nomorSurat}`,
@@ -102,9 +105,16 @@ function buildMemoRowsPlainText(memo: EmailMemoSummary): string {
 
 function buildMemoRowsHtml(memo: EmailMemoSummary): string {
   const attachmentText =
-    memo.attachmentNames && memo.attachmentNames.length > 0
-      ? memo.attachmentNames.map(escapeHtml).join(", ")
-      : "Tidak ada lampiran";
+    memo.attachments && memo.attachments.length > 0
+      ? memo.attachments
+          .map(
+            (a) =>
+              `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:#0f3d7a;text-decoration:underline;font-weight:500;">${escapeHtml(a.fileName)}</a>`
+          )
+          .join("<br/>")
+      : memo.attachmentNames && memo.attachmentNames.length > 0
+        ? memo.attachmentNames.map(escapeHtml).join(", ")
+        : "Tidak ada lampiran";
 
   const rows: Array<[string, string]> = [
     ["Nomor Surat", escapeHtml(memo.nomorSurat)],

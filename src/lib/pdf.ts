@@ -1,4 +1,13 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFString,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
 import {
   formatDateId,
   formatDateTimeWita,
@@ -29,7 +38,7 @@ export interface PdfMemoInput {
     title: string;
     approvedAt: Date | string | null;
   }>;
-  attachments: Array<{ fileName: string }>;
+  attachments: Array<{ fileName: string; url?: string }>;
 }
 
 export interface PdfSettingsInput {
@@ -126,6 +135,7 @@ export async function generateMemoPdf(
   const ruleLight = rgb(0.84, 0.84, 0.82);
   const boxBg = rgb(0.98, 0.98, 0.97);
   const approvedGreen = rgb(0.09, 0.34, 0.24);
+  const linkBlue = rgb(0.07, 0.27, 0.55);
 
   const resolvedCompany = settings.companyName || "PT Global Megaputra Mandiri";
 
@@ -379,13 +389,98 @@ export async function generateMemoPdf(
   });
   drawKeyValueRow("Isi / Tujuan", memo.isiTujuan);
 
-  const attachmentDisplay =
-    memo.attachments.length === 0
-      ? "-"
-      : memo.attachments.length === 1
-        ? memo.attachments[0].fileName
-        : memo.attachments.map((a) => `- ${a.fileName}`).join("\n");
-  drawKeyValueRow("Lampiran", attachmentDisplay);
+  const addUriLinkAnnotation = (
+    targetPage: PDFPage,
+    x: number,
+    y: number,
+    width: number,
+    url: string
+  ) => {
+    const existingAnnots = targetPage.node.lookupMaybe(
+      PDFName.of("Annots"),
+      PDFArray
+    );
+    const annotsArray = existingAnnots ?? doc.context.obj([]);
+    if (!existingAnnots) {
+      targetPage.node.set(PDFName.of("Annots"), annotsArray);
+    }
+    const linkAnnot = doc.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [x, y - 3, x + width, y + 11],
+      Border: [0, 0, 0],
+      A: {
+        Type: "Action",
+        S: "URI",
+        URI: PDFString.of(url),
+      },
+    });
+    const linkAnnotRef = doc.context.register(linkAnnot);
+    annotsArray.push(linkAnnotRef);
+  };
+
+  if (memo.attachments.length === 0) {
+    drawKeyValueRow("Lampiran", "-");
+  } else {
+    const size = 10;
+    const lineHeight = 15;
+    ensureSpace(lineHeight + 4);
+
+    page.drawText("Lampiran", {
+      x: MARGIN_X,
+      y: cursorY,
+      size,
+      font: fontBold,
+      color: ink,
+    });
+    page.drawText(":", {
+      x: colonX,
+      y: cursorY,
+      size,
+      font: fontBold,
+      color: ink,
+    });
+
+    const multiple = memo.attachments.length > 1;
+    memo.attachments.forEach((att, attIdx) => {
+      const display = multiple ? `- ${att.fileName}` : att.fileName;
+      const lines = wrapText(display, fontRegular, size, valueWidth);
+      const hasUrl = Boolean(att.url);
+      const textColor = hasUrl ? linkBlue : ink;
+
+      lines.forEach((line, lineIdx) => {
+        if ((attIdx > 0 || lineIdx > 0) && cursorY - lineHeight < MARGIN_BOTTOM) {
+          page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+          cursorY = PAGE_HEIGHT - MARGIN_TOP;
+        }
+
+        page.drawText(line, {
+          x: valueX,
+          y: cursorY,
+          size,
+          font: fontRegular,
+          color: textColor,
+        });
+
+        if (hasUrl && att.url && line.trim()) {
+          const lineW = fontRegular.widthOfTextAtSize(line, size);
+          if (lineW > 0) {
+            page.drawLine({
+              start: { x: valueX, y: cursorY - 2 },
+              end: { x: valueX + lineW, y: cursorY - 2 },
+              thickness: 0.6,
+              color: linkBlue,
+            });
+            addUriLinkAnnotation(page, valueX, cursorY, lineW, att.url);
+          }
+        }
+
+        cursorY -= lineHeight;
+      });
+    });
+
+    cursorY -= 4;
+  }
 
   drawLightRule(6, 16);
 

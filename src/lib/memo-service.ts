@@ -1,7 +1,9 @@
 import { LogAction, Prisma, type MemoApprover } from "@prisma/client";
+import { getAppBaseUrl } from "@/lib/app-url";
 import { prisma } from "@/lib/prisma";
 import { isSmtpConfigured, sendApprovalRequestEmail, type EmailSendResult } from "@/lib/email";
 import {
+  buildSignedAttachmentUrl,
   generateOpaqueToken,
   hashToken,
   validateUploadedFile,
@@ -311,7 +313,7 @@ export async function issueStepTokenAndDispatchEmail(params: {
           orderBy: { step: "asc" },
         },
         attachments: {
-          select: { fileName: true },
+          select: { id: true, fileName: true },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -331,6 +333,7 @@ export async function issueStepTokenAndDispatchEmail(params: {
       approvedAt: a.approvedAt,
     }));
 
+  const baseUrl = getAppBaseUrl();
   const emailResult = await sendApprovalRequestEmail({
     to: params.approverEmail,
     approverTitle: params.approverTitle,
@@ -355,6 +358,10 @@ export async function issueStepTokenAndDispatchEmail(params: {
       approver2ApprovedAt: memo.approver2ApprovedAt,
       priorApprovals,
       attachmentNames: memo.attachments.map((a) => a.fileName),
+      attachments: memo.attachments.map((a) => ({
+        fileName: a.fileName,
+        url: buildSignedAttachmentUrl(baseUrl, a.id, memo.id, { view: true }),
+      })),
     },
     rawToken,
     companyName: params.companyName,

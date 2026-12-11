@@ -291,7 +291,9 @@ export function MemoDocumentSheet({
                     att.id ? (
                       <a
                         key={`${att.id}-${index}`}
-                        href={`/api/attachments/${att.id}`}
+                        href={`/api/attachments/${att.id}?view=1`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-[#141517] underline underline-offset-2 hover:text-[#575b61] print:no-underline"
                       >
                         <Paperclip
