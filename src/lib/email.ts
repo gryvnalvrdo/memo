@@ -110,11 +110,13 @@ function getReplyToAddress(): string | undefined {
 }
 
 function buildMemoRowsPlainText(memo: EmailMemoSummary): string {
+  // Email hanya memuat nama lampiran (tanpa tautan) agar jumlah link minimal;
+  // lampiran dapat dibuka dari halaman peninjauan.
   const attachmentText =
-    memo.attachments && memo.attachments.length > 0
-      ? memo.attachments.map((a) => `${a.fileName} (${a.url})`).join("; ")
-      : memo.attachmentNames && memo.attachmentNames.length > 0
-        ? memo.attachmentNames.join(", ")
+    memo.attachmentNames && memo.attachmentNames.length > 0
+      ? memo.attachmentNames.join(", ")
+      : memo.attachments && memo.attachments.length > 0
+        ? memo.attachments.map((a) => a.fileName).join(", ")
         : "Tidak ada lampiran";
 
   return [
@@ -135,15 +137,10 @@ function buildMemoRowsPlainText(memo: EmailMemoSummary): string {
 
 function buildMemoRowsHtml(memo: EmailMemoSummary): string {
   const attachmentText =
-    memo.attachments && memo.attachments.length > 0
-      ? memo.attachments
-          .map(
-            (a) =>
-              `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" style="color:#0f3d7a;text-decoration:underline;font-weight:500;">${escapeHtml(a.fileName)}</a>`
-          )
-          .join("<br/>")
-      : memo.attachmentNames && memo.attachmentNames.length > 0
-        ? memo.attachmentNames.map(escapeHtml).join(", ")
+    memo.attachmentNames && memo.attachmentNames.length > 0
+      ? memo.attachmentNames.map(escapeHtml).join(", ")
+      : memo.attachments && memo.attachments.length > 0
+        ? memo.attachments.map((a) => escapeHtml(a.fileName)).join(", ")
         : "Tidak ada lampiran";
 
   const rows: Array<[string, string]> = [
@@ -197,14 +194,12 @@ export async function sendApprovalRequestEmail(params: {
   }
 
   const baseUrl = getAppBaseUrl();
-  const approveUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=approve`;
-  const revisionUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=revision`;
-  const rejectUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}?intent=reject`;
+  const reviewUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}`;
 
   const prefixTag = params.isReminder
-    ? "[Pengingat] "
+    ? "Pengingat: "
     : params.isResubmission
-      ? "[Pengajuan Ulang] "
+      ? "Pengajuan Ulang: "
       : "";
 
   const subject = `${prefixTag}Persetujuan Memo Internal (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`;
@@ -255,9 +250,8 @@ export async function sendApprovalRequestEmail(params: {
     "",
     buildMemoRowsPlainText(params.memo),
     "",
-    `Setujui      : ${approveUrl}`,
-    `Minta Revisi : ${revisionUrl}`,
-    `Tolak        : ${rejectUrl}`,
+    `Untuk menyetujui, meminta revisi, atau menolak memo ini, buka tautan berikut:`,
+    reviewUrl,
     "",
     `Pesan sistem internal ${params.companyName}. Tautan konfirmasi ini hanya berlaku satu kali selama 30 hari.`,
   ].join("\n");
@@ -281,17 +275,11 @@ export async function sendApprovalRequestEmail(params: {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
             ${buildMemoRowsHtml(params.memo)}
           </table>
-          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Silakan pilih tindakan Anda untuk memo ini:</p>
+          <p style="margin:0 0 12px 0;font-size:13px;color:#334155;line-height:1.5;">Untuk menyetujui, meminta revisi, atau menolak memo ini, silakan buka halaman peninjauan:</p>
           <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
             <tr>
-              <td style="padding-right:10px;padding-bottom:8px;">
-                <a href="${approveUrl}" style="display:inline-block;padding:11px 20px;background-color:#1e6f50;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Setujui</a>
-              </td>
-              <td style="padding-right:10px;padding-bottom:8px;">
-                <a href="${revisionUrl}" style="display:inline-block;padding:11px 20px;background-color:#b4690e;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Minta Revisi</a>
-              </td>
-              <td style="padding-bottom:8px;">
-                <a href="${rejectUrl}" style="display:inline-block;padding:11px 20px;background-color:#992f2f;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tolak</a>
+              <td>
+                <a href="${reviewUrl}" style="display:inline-block;padding:11px 22px;background-color:#18191c;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Tinjau Memo</a>
               </td>
             </tr>
           </table>
