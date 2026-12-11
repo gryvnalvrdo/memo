@@ -31,7 +31,15 @@ async function main() {
     },
   });
 
-  const passwordHash = await bcrypt.hash("HrdMemo2026!", 12);
+  // Kata sandi admin awal tidak disimpan di repo. Isi lewat variabel lingkungan
+  // SEED_ADMIN_PASSWORD saat menjalankan seed (hanya dipakai jika akun belum ada).
+  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedAdminPassword || seedAdminPassword.length < 8) {
+    throw new Error(
+      "Set SEED_ADMIN_PASSWORD (minimal 8 karakter) sebelum menjalankan seed."
+    );
+  }
+  const passwordHash = await bcrypt.hash(seedAdminPassword, 12);
 
   await prisma.user.upsert({
     where: { email: "hrd@gmm.local" },
