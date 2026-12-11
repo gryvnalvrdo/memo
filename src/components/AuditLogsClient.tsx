@@ -210,14 +210,15 @@ export function AuditLogsClient({
                 <th className="w-40 px-5 py-3 whitespace-nowrap">Waktu (WITA)</th>
                 <th className="w-32 px-4 py-3 whitespace-nowrap">Kategori</th>
                 <th className="w-52 px-4 py-3 whitespace-nowrap">Pelaku</th>
-                <th className="pl-4 pr-5 py-3">Aktivitas & Ringkasan</th>
+                <th className="w-40 px-4 py-3 whitespace-nowrap">Aktivitas</th>
+                <th className="pl-4 pr-5 py-3">Ringkasan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#efefec] bg-white">
               {loading && logs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-5 py-10 text-center text-xs text-[#787d85]"
                   >
                     Memuat log aktivitas…
@@ -226,7 +227,7 @@ export function AuditLogsClient({
               ) : logs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-5 py-10 text-center text-xs text-[#787d85]"
                   >
                     Belum ada catatan aktivitas yang sesuai dengan filter saat ini.
@@ -263,7 +264,7 @@ export function AuditLogsClient({
                           </div>
                         )}
                       </td>
-                      <td className="pl-4 pr-5 py-3.5 align-top">
+                      <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         <span
                           className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                             isWarn
@@ -277,7 +278,9 @@ export function AuditLogsClient({
                         >
                           {ACTION_LABELS[row.action] ?? row.action}
                         </span>
-                        <p className="mt-1 text-xs leading-relaxed text-[#575b61]">
+                      </td>
+                      <td className="pl-4 pr-5 py-3.5 align-top">
+                        <p className="text-xs leading-relaxed text-[#575b61]">
                           {row.summary}
                         </p>
                       </td>

@@ -939,9 +939,6 @@ export function MemoForm({
                 placeholder="Misal: Dyan Nizaqra Aditama"
                 className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12 sm:max-w-md"
               />
-              <p className="mt-1 text-xs text-[#787d85]">
-                Nama ini dicetak pada bagian tanda tangan &quot;Dibuat oleh,&quot; dan dapat diubah langsung tanpa mengubah username login.
-              </p>
             </div>
           </section>
 
@@ -1174,14 +1171,9 @@ export function MemoForm({
 
           <section className="p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-[#141517]">
-                  Alur Persetujuan Atasan ({approvers.length} Tahap)
-                </h2>
-                <p className="mt-0.5 text-xs text-[#787d85]">
-                  Email dikirim berurutan dari Tahap 1 hingga tahap akhir. Anda dapat menambah, menghapus, atau mengurutkan tahap sesuka kebutuhan.
-                </p>
-              </div>
+              <h2 className="text-sm font-semibold text-[#141517]">
+                Alur Persetujuan Atasan ({approvers.length} Tahap)
+              </h2>
               {isAdmin && (
                 <Link
                   href="/master-data"
@@ -1363,15 +1355,8 @@ export function MemoForm({
           </div>
         </div>
 
-        {/* Kanan: Ringkasan Langsung — Pratinjau Dokumen */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1 space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-[#575b61]">
-              Ringkasan Langsung — Pratinjau Dokumen
-            </span>
-            <span className="text-[11px] text-[#787d85]">Otomatis A4</span>
-          </div>
-
+        {/* Kanan: Pratinjau Dokumen */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           <MemoDocumentSheet
             compact
             companyName={companyName}
