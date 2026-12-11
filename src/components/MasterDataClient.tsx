@@ -83,7 +83,9 @@ export function MasterDataClient({
   const [newAppCluster, setNewAppCluster] = useState(
     initialData.clusters[0]?.name ?? ""
   );
-  const [appClusterFilter, setAppClusterFilter] = useState("ALL");
+  const [appClusterFilter, setAppClusterFilter] = useState(
+    initialData.clusters[0]?.name ?? ""
+  );
   const [newAppTitle, setNewAppTitle] = useState("");
   const [newAppName, setNewAppName] = useState("");
   const [newAppEmail, setNewAppEmail] = useState("");
@@ -238,29 +240,30 @@ export function MasterDataClient({
   );
 
   const approverClusterOptions = useMemo(
-    () => [
-      { value: "", label: "Semua Cluster (Umum)" },
-      ...data.clusters.map((c) => ({ value: c.name, label: c.name })),
-    ],
+    () => data.clusters.map((c) => ({ value: c.name, label: c.name })),
     [data.clusters]
   );
 
-  const approverFilterOptions = useMemo(
-    () => [
-      { value: "ALL", label: "Semua Cluster" },
-      { value: "__GENERAL__", label: "Khusus Umum" },
-      ...data.clusters.map((c) => ({ value: c.name, label: c.name })),
-    ],
-    [data.clusters]
-  );
+  const effectiveNewAppCluster = useMemo(() => {
+    if (data.clusters.some((c) => c.name === newAppCluster)) {
+      return newAppCluster;
+    }
+    return data.clusters[0]?.name ?? "";
+  }, [data.clusters, newAppCluster]);
+
+  const effectiveAppClusterFilter = useMemo(() => {
+    if (data.clusters.some((c) => c.name === appClusterFilter)) {
+      return appClusterFilter;
+    }
+    return data.clusters[0]?.name ?? "";
+  }, [data.clusters, appClusterFilter]);
 
   const filteredApprovers = useMemo(() => {
-    if (appClusterFilter === "ALL") return data.approvers;
-    if (appClusterFilter === "__GENERAL__") {
-      return data.approvers.filter((a) => !a.clusterName);
-    }
-    return data.approvers.filter((a) => a.clusterName === appClusterFilter);
-  }, [data.approvers, appClusterFilter]);
+    if (!effectiveAppClusterFilter) return data.approvers;
+    return data.approvers.filter(
+      (a) => a.clusterName === effectiveAppClusterFilter
+    );
+  }, [data.approvers, effectiveAppClusterFilter]);
 
   function renderRowActions(
     entity: TabKey,
@@ -935,13 +938,14 @@ export function MasterDataClient({
                     "approvers",
                     {
                       step: Number(newAppStep),
-                      clusterName: newAppCluster,
+                      clusterName: effectiveNewAppCluster,
                       title: newAppTitle.trim(),
                       name: newAppName.trim(),
                       email: newAppEmail.trim(),
                       isDefault: newAppDefault,
                     },
                     () => {
+                      setAppClusterFilter(effectiveNewAppCluster);
                       setNewAppTitle("");
                       setNewAppName("");
                       setNewAppEmail("");
@@ -978,7 +982,7 @@ export function MasterDataClient({
                   </label>
                   <SelectDropdown
                     id="newAppCluster"
-                    value={newAppCluster}
+                    value={effectiveNewAppCluster}
                     onChange={setNewAppCluster}
                     options={approverClusterOptions}
                   />
@@ -1062,9 +1066,9 @@ export function MasterDataClient({
               <SelectDropdown
                 ariaLabel="Saring atasan berdasarkan cluster"
                 size="sm"
-                value={appClusterFilter}
+                value={effectiveAppClusterFilter}
                 onChange={setAppClusterFilter}
-                options={approverFilterOptions}
+                options={approverClusterOptions}
                 className="sm:w-52"
               />
             </div>
@@ -1192,7 +1196,7 @@ export function MasterDataClient({
                               </td>
                               <td className="px-4 py-3 text-xs text-[#141517] whitespace-nowrap">
                                 <span className="inline-flex rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-[11px] font-medium text-[#141517]">
-                                  {item.clusterName || "Semua Cluster"}
+                                  {item.clusterName || "—"}
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-xs font-medium text-[#141517]">
@@ -1225,7 +1229,7 @@ export function MasterDataClient({
                                           "approvers",
                                           item.id,
                                           { isDefault: true },
-                                          `${item.title} dijadikan atasan bawaan Tahap ${item.step} (${item.clusterName || "Semua Cluster"}).`
+                                          `${item.title} dijadikan atasan bawaan Tahap ${item.step} (${item.clusterName || "Cluster"}).`
                                         )
                                       }
                                       className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
@@ -1240,7 +1244,9 @@ export function MasterDataClient({
                                       setEditingKey(`approvers:${item.id}`);
                                       setEditStep(String(item.step));
                                       setEditApproverCluster(
-                                        item.clusterName ?? ""
+                                        item.clusterName ||
+                                          data.clusters[0]?.name ||
+                                          ""
                                       );
                                       setEditTitle(item.title);
                                       setEditApproverName(item.name);
