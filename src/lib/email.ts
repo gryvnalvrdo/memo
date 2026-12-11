@@ -219,7 +219,7 @@ export async function sendApprovalRequestEmail(params: {
     `Minta Revisi : ${revisionUrl}`,
     `Tolak        : ${rejectUrl}`,
     "",
-    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}. Tautan hanya berlaku satu kali selama 7 hari.`,
+    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}. Tautan hanya berlaku satu kali selama 30 hari.`,
   ].join("\n");
 
   const html = `
@@ -256,7 +256,7 @@ export async function sendApprovalRequestEmail(params: {
             </tr>
           </table>
           <p style="margin:0 0 8px 0;font-size:12px;color:#64748b;line-height:1.5;">
-            Tautan ini bersifat rahasia, hanya berlaku satu kali, dan otomatis kedaluwarsa dalam 7 hari.
+            Tautan ini bersifat rahasia, hanya berlaku satu kali, dan otomatis kedaluwarsa dalam 30 hari.
           </p>
           <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5;">
             Email ini dikirim otomatis oleh sistem Memo Internal ${escapeHtml(params.companyName)}. Tandai sebagai &quot;Bukan Spam&quot; atau simpan pengirim ini ke kontak Anda agar notifikasi selalu masuk ke Kotak Masuk Utama.
