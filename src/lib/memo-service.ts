@@ -1,5 +1,4 @@
-import { LogAction, Prisma } from "@prisma/client";
-import { getTotalApprovalSteps } from "@/lib/constants";
+import { LogAction, Prisma, type MemoApprover } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isSmtpConfigured, sendApprovalRequestEmail, type EmailSendResult } from "@/lib/email";
 import {
@@ -12,12 +11,81 @@ import { memoInputSchema } from "@/lib/validation";
 
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+export interface NormalizedMemoApprover {
+  step: number;
+  title: string;
+  email: string;
+}
+
 export interface ParsedMemoPayload {
   data: ReturnType<typeof memoInputSchema.parse>;
+  approvers: NormalizedMemoApprover[];
   submitNow: boolean;
   removeAttachment: boolean;
   removeAttachmentIds: bigint[];
   attachments: Array<FileValidationResult & { buffer: Buffer }>;
+}
+
+export function resolveApproversFromMemo(memo: {
+  approvers?: MemoApprover[];
+  approver1Title: string;
+  approver1Email: string;
+  approver1ApprovedAt: Date | null;
+  approver2Title: string;
+  approver2Email: string;
+  approver2ApprovedAt: Date | null;
+  approver3Title: string | null;
+  approver3Email: string | null;
+  approver3ApprovedAt: Date | null;
+}): Array<{
+  step: number;
+  title: string;
+  email: string;
+  approvedAt: Date | null;
+}> {
+  if (memo.approvers && memo.approvers.length > 0) {
+    return [...memo.approvers]
+      .sort((a, b) => a.step - b.step)
+      .map((a) => ({
+        step: a.step,
+        title: a.title,
+        email: a.email,
+        approvedAt: a.approvedAt,
+      }));
+  }
+
+  const fallback: Array<{
+    step: number;
+    title: string;
+    email: string;
+    approvedAt: Date | null;
+  }> = [];
+
+  if (memo.approver1Title.trim()) {
+    fallback.push({
+      step: 1,
+      title: memo.approver1Title,
+      email: memo.approver1Email,
+      approvedAt: memo.approver1ApprovedAt,
+    });
+  }
+  if (memo.approver2Title.trim()) {
+    fallback.push({
+      step: 2,
+      title: memo.approver2Title,
+      email: memo.approver2Email,
+      approvedAt: memo.approver2ApprovedAt,
+    });
+  }
+  if (memo.approver3Title?.trim()) {
+    fallback.push({
+      step: 3,
+      title: memo.approver3Title,
+      email: memo.approver3Email ?? "",
+      approvedAt: memo.approver3ApprovedAt,
+    });
+  }
+  return fallback;
 }
 
 function parseRemoveAttachmentIds(raw: string): bigint[] {
@@ -56,6 +124,16 @@ export async function parseMemoFormData(
     return typeof val === "string" ? val : "";
   };
 
+  const approversJson = getString("approvers").trim();
+  let parsedApproversRaw: unknown = undefined;
+  if (approversJson) {
+    try {
+      parsedApproversRaw = JSON.parse(approversJson);
+    } catch {
+      return { ok: false, error: "Format daftar atasan tidak valid." };
+    }
+  }
+
   const rawFields = {
     divisi: getString("divisi") || "HRD",
     cluster: getString("cluster"),
@@ -71,7 +149,9 @@ export async function parseMemoFormData(
     kategoriBiaya: getString("kategoriBiaya"),
     totalBiaya: getString("totalBiaya"),
     isiTujuan: getString("isiTujuan"),
+    closingText: getString("closingText"),
     createdByName: getString("createdByName"),
+    ...(parsedApproversRaw !== undefined ? { approvers: parsedApproversRaw } : {}),
     approver1Title: getString("approver1Title"),
     approver1Email: getString("approver1Email"),
     approver2Title: getString("approver2Title"),
@@ -88,6 +168,50 @@ export async function parseMemoFormData(
     };
   }
 
+  const approvers: NormalizedMemoApprover[] =
+    parsed.data.approvers && parsed.data.approvers.length > 0
+      ? parsed.data.approvers.map((a, idx) => ({
+          step: idx + 1,
+          title: a.title.trim(),
+          email: a.email.trim(),
+        }))
+      : [
+          ...(parsed.data.approver1Title
+            ? [
+                {
+                  step: 1,
+                  title: parsed.data.approver1Title,
+                  email: parsed.data.approver1Email,
+                },
+              ]
+            : []),
+          ...(parsed.data.approver2Title
+            ? [
+                {
+                  step: 2,
+                  title: parsed.data.approver2Title,
+                  email: parsed.data.approver2Email,
+                },
+              ]
+            : []),
+          ...(parsed.data.approver3Title
+            ? [
+                {
+                  step: 3,
+                  title: parsed.data.approver3Title,
+                  email: parsed.data.approver3Email,
+                },
+              ]
+            : []),
+        ];
+
+  if (approvers.length === 0) {
+    return {
+      ok: false,
+      error: "Minimal 1 tahap persetujuan atasan wajib diisi.",
+    };
+  }
+
   const submitNow = getString("submitNow") === "true";
   const removeAttachment = getString("removeAttachment") === "true";
   const removeAttachmentIds = parseRemoveAttachmentIds(
@@ -95,19 +219,13 @@ export async function parseMemoFormData(
   );
 
   if (submitNow) {
-    if (!parsed.data.approver1Email || !parsed.data.approver2Email) {
-      return {
-        ok: false,
-        error:
-          "Email Atasan 1 dan Atasan 2 wajib diisi sebelum mengirim memo untuk approval.",
-      };
-    }
-    if (parsed.data.approver3Title && !parsed.data.approver3Email) {
-      return {
-        ok: false,
-        error:
-          "Email Atasan 3 wajib diisi sebelum mengirim memo untuk approval.",
-      };
+    for (const app of approvers) {
+      if (!app.email) {
+        return {
+          ok: false,
+          error: `Email Atasan Tahap ${app.step} (${app.title}) wajib diisi sebelum mengirim memo untuk approval.`,
+        };
+      }
     }
   }
 
@@ -143,6 +261,7 @@ export async function parseMemoFormData(
     ok: true,
     payload: {
       data: parsed.data,
+      approvers,
       submitNow,
       removeAttachment,
       removeAttachmentIds,
@@ -153,7 +272,7 @@ export async function parseMemoFormData(
 
 export async function issueStepTokenAndDispatchEmail(params: {
   memoId: bigint;
-  step: 1 | 2 | 3;
+  step: number;
   approverEmail: string;
   approverTitle: string;
   companyName: string;
@@ -188,6 +307,9 @@ export async function issueStepTokenAndDispatchEmail(params: {
     return tx.memo.findUniqueOrThrow({
       where: { id: params.memoId },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: { fileName: true },
           orderBy: { createdAt: "asc" },
@@ -196,7 +318,18 @@ export async function issueStepTokenAndDispatchEmail(params: {
     });
   });
 
-  const totalSteps = getTotalApprovalSteps(memo);
+  const approversList = resolveApproversFromMemo(memo);
+  const totalSteps = approversList.length;
+  const priorApprovals = approversList
+    .filter(
+      (a): a is { step: number; title: string; email: string; approvedAt: Date } =>
+        a.step < params.step && a.approvedAt !== null
+    )
+    .map((a) => ({
+      step: a.step,
+      title: a.title,
+      approvedAt: a.approvedAt,
+    }));
 
   const emailResult = await sendApprovalRequestEmail({
     to: params.approverEmail,
@@ -220,6 +353,7 @@ export async function issueStepTokenAndDispatchEmail(params: {
       approver1ApprovedAt: memo.approver1ApprovedAt,
       approver2Title: memo.approver2Title,
       approver2ApprovedAt: memo.approver2ApprovedAt,
+      priorApprovals,
       attachmentNames: memo.attachments.map((a) => a.fileName),
     },
     rawToken,

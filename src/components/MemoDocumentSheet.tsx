@@ -28,6 +28,12 @@ export interface MemoDocumentSheetProps {
   approver2ApprovedAt?: string | null;
   approver3Title?: string | null;
   approver3ApprovedAt?: string | null;
+  approvers?: Array<{
+    step: number;
+    title: string;
+    approvedAt?: string | null;
+  }>;
+  currentApprovalStep?: number;
   status?: string;
   attachments?: Array<{ id?: string; fileName: string }>;
   compact?: boolean;
@@ -35,10 +41,8 @@ export interface MemoDocumentSheetProps {
 
 function renderApprovalStatus(
   approvedAt: string | null | undefined,
-  pendingStatus:
-    | "PENDING_APPROVAL_1"
-    | "PENDING_APPROVAL_2"
-    | "PENDING_APPROVAL_3",
+  step: number,
+  currentApprovalStep?: number,
   currentStatus?: string
 ) {
   if (approvedAt) {
@@ -48,7 +52,10 @@ function renderApprovalStatus(
       </span>
     );
   }
-  if (currentStatus === pendingStatus) {
+  const isWaitingThisStep =
+    currentApprovalStep === step ||
+    currentStatus === `PENDING_APPROVAL_${step}`;
+  if (isWaitingThisStep) {
     return (
       <span className="italic text-[#8f5109]">Menunggu Persetujuan</span>
     );
@@ -76,6 +83,8 @@ export function MemoDocumentSheet({
   approver2ApprovedAt,
   approver3Title,
   approver3ApprovedAt,
+  approvers,
+  currentApprovalStep,
   status,
   attachments = [],
   compact = false,
@@ -85,6 +94,31 @@ export function MemoDocumentSheet({
     : "grid grid-cols-[148px_10px_1fr] items-start gap-x-1.5";
   const textSizeClass = compact ? "text-[11px]" : "text-[13px]";
   const padClass = compact ? "p-4 sm:p-5" : "p-6 sm:p-8";
+
+  const approvalRows =
+    approvers && approvers.length > 0
+      ? approvers
+      : [
+          { step: 1, title: approver1Title, approvedAt: approver1ApprovedAt },
+          ...(approver2Title?.trim()
+            ? [
+                {
+                  step: 2,
+                  title: approver2Title,
+                  approvedAt: approver2ApprovedAt,
+                },
+              ]
+            : []),
+          ...(approver3Title?.trim()
+            ? [
+                {
+                  step: 3,
+                  title: approver3Title,
+                  approvedAt: approver3ApprovedAt,
+                },
+              ]
+            : []),
+        ];
 
   const hasAmount =
     totalBiaya !== "" &&
@@ -98,8 +132,11 @@ export function MemoDocumentSheet({
     >
       <div className="h-[3px] w-full bg-[#18191c]" aria-hidden="true" />
 
-      <div className={`${padClass} space-y-4 print:p-0`}>
-        {/* Kop Surat Eksekutif */}
+      <div
+        className={`${padClass} space-y-4 print:flex print:min-h-[268mm] print:flex-col print:justify-between print:p-0`}
+      >
+        <div className="space-y-4">
+          {/* Kop Surat Eksekutif */}
         <header className="text-center">
           <div
             className={`font-bold tracking-tight text-[#141517] ${
@@ -139,49 +176,27 @@ export function MemoDocumentSheet({
             Status Persetujuan
           </div>
           <div className="space-y-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <div>
-                <span className="font-semibold text-[#141517]">Approval 1 :</span>{" "}
-                <span className="text-[#141517]">{approver1Title || "-"}</span>
-              </div>
-              <div className={compact ? "text-[10px]" : "text-xs"}>
-                {renderApprovalStatus(
-                  approver1ApprovedAt,
-                  "PENDING_APPROVAL_1",
-                  status
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <div>
-                <span className="font-semibold text-[#141517]">Approval 2 :</span>{" "}
-                <span className="text-[#141517]">{approver2Title || "-"}</span>
-              </div>
-              <div className={compact ? "text-[10px]" : "text-xs"}>
-                {renderApprovalStatus(
-                  approver2ApprovedAt,
-                  "PENDING_APPROVAL_2",
-                  status
-                )}
-              </div>
-            </div>
-
-            {approver3Title?.trim() && (
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            {approvalRows.map((row) => (
+              <div
+                key={row.step}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+              >
                 <div>
-                  <span className="font-semibold text-[#141517]">Approval 3 :</span>{" "}
-                  <span className="text-[#141517]">{approver3Title}</span>
+                  <span className="font-semibold text-[#141517]">
+                    Approval {row.step} :
+                  </span>{" "}
+                  <span className="text-[#141517]">{row.title || "-"}</span>
                 </div>
                 <div className={compact ? "text-[10px]" : "text-xs"}>
                   {renderApprovalStatus(
-                    approver3ApprovedAt,
-                    "PENDING_APPROVAL_3",
+                    row.approvedAt,
+                    row.step,
+                    currentApprovalStep,
                     status
                   )}
                 </div>
               </div>
-            )}
+            ))}
           </div>
         </section>
 
@@ -301,6 +316,7 @@ export function MemoDocumentSheet({
         </section>
 
         <div className="border-t border-[#e5e5e0]" aria-hidden="true" />
+        </div>
 
         {/* Penutup & Pengesahan */}
         <footer className="space-y-4">

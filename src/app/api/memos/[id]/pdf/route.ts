@@ -39,6 +39,9 @@ export async function GET(
     prisma.memo.findUnique({
       where: { id: memoId },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: { fileName: true },
           orderBy: { createdAt: "asc" },
@@ -71,11 +74,12 @@ export async function GET(
       approver2ApprovedAt: memo.approver2ApprovedAt,
       approver3Title: memo.approver3Title,
       approver3ApprovedAt: memo.approver3ApprovedAt,
+      approvers: memo.approvers,
       attachments: memo.attachments,
     },
     {
       companyName: settings.companyName,
-      closingText: settings.closingText,
+      closingText: memo.closingText || settings.closingText,
     }
   );
 

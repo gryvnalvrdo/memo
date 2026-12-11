@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
+import { isPendingApprovalStatus } from "@/lib/constants";
 import { invalidateMemosCache } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
@@ -64,11 +65,7 @@ export async function POST(
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
 
-  if (
-    existing.status !== MemoStatus.PENDING_APPROVAL_1 &&
-    existing.status !== MemoStatus.PENDING_APPROVAL_2 &&
-    existing.status !== MemoStatus.PENDING_APPROVAL_3
-  ) {
+  if (!isPendingApprovalStatus(existing.status)) {
     return NextResponse.json(
       {
         error:
@@ -103,15 +100,24 @@ export async function POST(
       },
     });
 
+    await tx.memoApprover.updateMany({
+      where: { memoId },
+      data: { approvedAt: null },
+    });
+
     return tx.memo.update({
       where: { id: memoId },
       data: {
         status: MemoStatus.DRAFT,
+        currentApprovalStep: 0,
         approver1ApprovedAt: null,
         approver2ApprovedAt: null,
         approver3ApprovedAt: null,
       },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,

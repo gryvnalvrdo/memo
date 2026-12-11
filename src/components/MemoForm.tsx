@@ -1,17 +1,23 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  CheckCircle2,
   FileUp,
   Paperclip,
+  Plus,
   Save,
   Send,
   Trash2,
+  X,
 } from "lucide-react";
+import { ComboSelectDropdown } from "@/components/ComboSelectDropdown";
 import { CostCategorySelect } from "@/components/CostCategorySelect";
 import { MemoDocumentSheet } from "@/components/MemoDocumentSheet";
 import { SelectDropdown } from "@/components/SelectDropdown";
@@ -27,13 +33,15 @@ import type { SerializedMemo } from "@/lib/serializers";
 
 interface MemoFormProps {
   mode: "create" | "edit";
+  userRole?: "ADMIN" | "HRD";
   nextSequenceNumber: number;
   memoPrefix: string;
   defaultDivision: string;
   companyName: string;
   closingText: string;
   creatorName: string;
-  defaultApprovers: {
+  defaultApproversList?: Array<{ title: string; email: string }>;
+  defaultApprovers?: {
     approver1Title: string;
     approver1Email: string;
     approver2Title: string;
@@ -45,6 +53,17 @@ interface MemoFormProps {
   initialMemo?: SerializedMemo;
 }
 
+interface ApproverRowState {
+  key: string;
+  title: string;
+  email: string;
+}
+
+type ModalState =
+  | { kind: "validation"; title: string; errors: string[] }
+  | { kind: "confirm" }
+  | null;
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -54,19 +73,28 @@ function formatBytes(bytes: number): string {
 
 export function MemoForm({
   mode,
+  userRole = "HRD",
   nextSequenceNumber,
   memoPrefix,
   defaultDivision,
   companyName,
   closingText,
   creatorName,
+  defaultApproversList,
   defaultApprovers,
   masterData,
   initialMemo,
 }: MemoFormProps) {
+  const isAdmin = userRole === "ADMIN";
   const router = useRouter();
   const today = new Date();
   const defaultDateStr = today.toISOString().slice(0, 10);
+  const keySeqRef = useRef(1);
+  const nextKey = () => {
+    const val = `app-${keySeqRef.current}`;
+    keySeqRef.current += 1;
+    return val;
+  };
 
   const defaultCluster =
     masterData.clusters[0]?.name ?? "Head Office";
@@ -114,38 +142,58 @@ export function MemoForm({
     initialMemo ? String(Number(initialMemo.totalBiaya)) : ""
   );
   const [isiTujuan, setIsiTujuan] = useState(initialMemo?.isiTujuan ?? "");
+  const [closingTextValue, setClosingTextValue] = useState(
+    initialMemo?.closingText || closingText
+  );
   const [createdByName, setCreatedByName] = useState(
     initialMemo?.createdByName ?? creatorName
   );
 
-  const [approver1Title, setApprover1Title] = useState(
-    initialMemo?.approver1Title ?? defaultApprovers.approver1Title
-  );
-  const [approver1Email, setApprover1Email] = useState(
-    initialMemo?.approver1Email ?? defaultApprovers.approver1Email
-  );
-  const [approver2Title, setApprover2Title] = useState(
-    initialMemo?.approver2Title ?? defaultApprovers.approver2Title
-  );
-  const [approver2Email, setApprover2Email] = useState(
-    initialMemo?.approver2Email ?? defaultApprovers.approver2Email
-  );
-  const [approver3Title, setApprover3Title] = useState(
-    initialMemo?.approver3Title ?? defaultApprovers.approver3Title ?? ""
-  );
-  const [approver3Email, setApprover3Email] = useState(
-    initialMemo?.approver3Email ?? defaultApprovers.approver3Email ?? ""
-  );
-  const [useApprover3, setUseApprover3] = useState(
-    Boolean(
-      initialMemo?.approver3Title?.trim() ||
-        defaultApprovers.approver3Title?.trim()
-    )
-  );
+  const initialApproverRows: ApproverRowState[] = (() => {
+    if (initialMemo?.approvers && initialMemo.approvers.length > 0) {
+      return initialMemo.approvers.map((a, idx) => ({
+        key: `init-${idx}-${a.step}`,
+        title: a.title,
+        email: a.email,
+      }));
+    }
+    if (defaultApproversList && defaultApproversList.length > 0) {
+      return defaultApproversList.map((a, idx) => ({
+        key: `def-${idx}`,
+        title: a.title,
+        email: a.email,
+      }));
+    }
+    const legacy: ApproverRowState[] = [];
+    if (defaultApprovers?.approver1Title) {
+      legacy.push({
+        key: "leg-1",
+        title: defaultApprovers.approver1Title,
+        email: defaultApprovers.approver1Email,
+      });
+    }
+    if (defaultApprovers?.approver2Title) {
+      legacy.push({
+        key: "leg-2",
+        title: defaultApprovers.approver2Title,
+        email: defaultApprovers.approver2Email,
+      });
+    }
+    if (defaultApprovers?.approver3Title) {
+      legacy.push({
+        key: "leg-3",
+        title: defaultApprovers.approver3Title,
+        email: defaultApprovers.approver3Email ?? "",
+      });
+    }
+    return legacy.length > 0
+      ? legacy
+      : [{ key: "leg-fallback", title: "Atasan 1", email: "" }];
+  })();
 
-  const [selectedApprover1Id, setSelectedApprover1Id] = useState("");
-  const [selectedApprover2Id, setSelectedApprover2Id] = useState("");
-  const [selectedApprover3Id, setSelectedApprover3Id] = useState("");
+  const [approvers, setApprovers] =
+    useState<ApproverRowState[]>(initialApproverRows);
+  const [modalState, setModalState] = useState<ModalState>(null);
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>(
@@ -212,12 +260,15 @@ export function MemoForm({
     [masterData.units]
   );
 
-  const buildPresetsForStep = useMemo(() => {
-    return (step: 1 | 2 | 3) => {
-      const items = masterData.approvers.filter((a) => a.step === step);
-      const rank = (a: (typeof items)[number]) =>
-        a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
-      return [...items]
+  const getPresetsForStep = useMemo(() => {
+    return (step: number) => {
+      const rank = (a: MasterDataBundle["approvers"][number]) => {
+        const clusterScore =
+          a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
+        const stepScore = a.step === step ? 0 : 1;
+        return stepScore * 10 + clusterScore;
+      };
+      return [...masterData.approvers]
         .sort((a, b) => {
           const diff = rank(a) - rank(b);
           if (diff !== 0) return diff;
@@ -227,85 +278,74 @@ export function MemoForm({
         .map((a) => ({
           value: a.id,
           label: a.name ? `${a.title} — ${a.name}` : a.title,
-          badge: a.clusterName || "Umum",
+          badge: `T${a.step} • ${a.clusterName || "Umum"}`,
         }));
     };
   }, [masterData.approvers, cluster]);
-
-  const approver1Presets = useMemo(
-    () => buildPresetsForStep(1),
-    [buildPresetsForStep]
-  );
-  const approver2Presets = useMemo(
-    () => buildPresetsForStep(2),
-    [buildPresetsForStep]
-  );
-  const approver3Presets = useMemo(
-    () => buildPresetsForStep(3),
-    [buildPresetsForStep]
-  );
 
   function handleClusterChange(nextCluster: string) {
     setCluster(nextCluster);
     if (mode !== "create") return;
 
-    const pickDefault = (
-      step: 1 | 2,
-      fallbackTitle: string,
-      fallbackEmail: string
-    ) => {
+    const clusterSteps = Array.from(
+      new Set(
+        masterData.approvers
+          .filter((a) => a.clusterName === nextCluster)
+          .map((a) => a.step)
+      )
+    ).sort((a, b) => a - b);
+
+    const steps = clusterSteps.length > 0 ? clusterSteps : [1, 2];
+
+    const resolved: ApproverRowState[] = steps.map((step) => {
       const exactDefault = masterData.approvers.find(
         (a) => a.step === step && a.clusterName === nextCluster && a.isDefault
       );
-      if (exactDefault) return exactDefault;
+      if (exactDefault) {
+        return {
+          key: nextKey(),
+          title: exactDefault.title,
+          email: exactDefault.email,
+        };
+      }
       const exactAny = masterData.approvers.find(
         (a) => a.step === step && a.clusterName === nextCluster
       );
-      if (exactAny) return exactAny;
+      if (exactAny) {
+        return {
+          key: nextKey(),
+          title: exactAny.title,
+          email: exactAny.email,
+        };
+      }
       const globalDefault = masterData.approvers.find(
         (a) => a.step === step && a.clusterName === "" && a.isDefault
       );
-      if (globalDefault) return globalDefault;
-      return { id: "", title: fallbackTitle, email: fallbackEmail };
-    };
+      if (globalDefault) {
+        return {
+          key: nextKey(),
+          title: globalDefault.title,
+          email: globalDefault.email,
+        };
+      }
+      return {
+        key: nextKey(),
+        title:
+          step === 1
+            ? (defaultApprovers?.approver1Title ?? "")
+            : step === 2
+              ? (defaultApprovers?.approver2Title ?? "")
+              : "",
+        email:
+          step === 1
+            ? (defaultApprovers?.approver1Email ?? "")
+            : step === 2
+              ? (defaultApprovers?.approver2Email ?? "")
+              : "",
+      };
+    });
 
-    const next1 = pickDefault(
-      1,
-      defaultApprovers.approver1Title,
-      defaultApprovers.approver1Email
-    );
-    const next2 = pickDefault(
-      2,
-      defaultApprovers.approver2Title,
-      defaultApprovers.approver2Email
-    );
-    const next3 =
-      masterData.approvers.find(
-        (a) => a.step === 3 && a.clusterName === nextCluster && a.isDefault
-      ) ??
-      masterData.approvers.find(
-        (a) => a.step === 3 && a.clusterName === nextCluster
-      );
-
-    setSelectedApprover1Id(next1.id);
-    setApprover1Title(next1.title);
-    setApprover1Email(next1.email);
-
-    setSelectedApprover2Id(next2.id);
-    setApprover2Title(next2.title);
-    setApprover2Email(next2.email);
-
-    if (next3) {
-      setUseApprover3(true);
-      setSelectedApprover3Id(next3.id);
-      setApprover3Title(next3.title);
-      setApprover3Email(next3.email);
-    } else {
-      setUseApprover3(false);
-      setSelectedApprover3Id("");
-      setApprover3Title("");
-      setApprover3Email("");
-    }
+    setApprovers(resolved);
   }
 
   const monthOptions = useMemo(
@@ -330,29 +370,112 @@ export function MemoForm({
     }
   }
 
-  function handlePickApproverPreset(step: 1 | 2 | 3, id: string) {
-    const found = masterData.approvers.find((a) => a.id === id);
+  function handleApplyApproverPreset(index: number, presetId: string) {
+    const found = masterData.approvers.find((a) => a.id === presetId);
     if (!found) return;
-    if (step === 1) {
-      setSelectedApprover1Id(id);
-      setApprover1Title(found.title);
-      if (found.email) setApprover1Email(found.email);
-    } else if (step === 2) {
-      setSelectedApprover2Id(id);
-      setApprover2Title(found.title);
-      if (found.email) setApprover2Email(found.email);
-    } else {
-      setSelectedApprover3Id(id);
-      setApprover3Title(found.title);
-      if (found.email) setApprover3Email(found.email);
+    setApprovers((prev) =>
+      prev.map((row, idx) =>
+        idx === index
+          ? {
+              ...row,
+              title: found.title,
+              email: found.email || row.email,
+            }
+          : row
+      )
+    );
+  }
+
+  function updateApproverField(
+    index: number,
+    field: "title" | "email",
+    val: string
+  ) {
+    setApprovers((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, [field]: val } : row))
+    );
+  }
+
+  function moveApprover(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= approvers.length) return;
+    setApprovers((prev) => {
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[target];
+      copy[target] = temp;
+      return copy;
+    });
+  }
+
+  function removeApprover(index: number) {
+    if (approvers.length <= 1) return;
+    setApprovers((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function addApproverStep() {
+    setApprovers((prev) => [...prev, { key: nextKey(), title: "", email: "" }]);
+  }
+
+  function validateFormInputs(submitNow: boolean): string[] {
+    const issues: string[] = [];
+    if (!divisi.trim()) issues.push("Divisi wajib diisi.");
+    if (!cluster.trim()) issues.push("Cluster wajib dipilih.");
+    if (!ditujukanUnit.trim()) issues.push("Unit tujuan surat wajib diisi.");
+    if (!dariUnit.trim()) issues.push("Unit pengirim surat wajib diisi.");
+    if (createdByName.trim().length < 2) {
+      issues.push("Nama Pembuat Memo minimal 2 karakter.");
     }
+    if (perihalSurat.trim().length < 3) {
+      issues.push("Perihal Surat minimal 3 karakter.");
+    }
+    if (pengantar.trim().length < 5) {
+      issues.push("Pengantar minimal 5 karakter.");
+    }
+    if (!kategoriBiaya.trim()) {
+      issues.push("Kategori Biaya wajib dipilih terlebih dahulu.");
+    }
+    if (!Number.isFinite(Number(totalBiaya)) || Number(totalBiaya) < 0) {
+      issues.push("Total Biaya harus berupa angka yang valid.");
+    }
+    if (isiTujuan.trim().length < 5) {
+      issues.push("Isi / Tujuan minimal 5 karakter.");
+    }
+    if (closingTextValue.trim().length < 10) {
+      issues.push("Kalimat Penutup minimal 10 karakter.");
+    }
+    if (approvers.length === 0) {
+      issues.push("Minimal 1 tahap atasan persetujuan wajib diisi.");
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    approvers.forEach((app, idx) => {
+      const step = idx + 1;
+      if (app.title.trim().length < 2) {
+        issues.push(`Jabatan Atasan Tahap ${step} minimal 2 karakter.`);
+      }
+      const cleanEmail = app.email.trim();
+      if (submitNow && !cleanEmail) {
+        issues.push(`Email Atasan Tahap ${step} wajib diisi sebelum mengirim.`);
+      } else if (cleanEmail && !emailRegex.test(cleanEmail)) {
+        issues.push(`Format email Atasan Tahap ${step} tidak valid.`);
+      }
+    });
+
+    return issues;
   }
 
   async function submitForm(submitNow: boolean) {
     setError("");
 
-    if (!kategoriBiaya.trim()) {
-      setError("Kategori Biaya wajib dipilih terlebih dahulu.");
+    const issues = validateFormInputs(submitNow);
+    if (issues.length > 0) {
+      setError(issues[0]);
+      setModalState({
+        kind: "validation",
+        title: "Lengkapi Data Memo",
+        errors: issues,
+      });
       return;
     }
 
@@ -374,18 +497,16 @@ export function MemoForm({
       formData.set("kategoriBiaya", kategoriBiaya.trim());
       formData.set("totalBiaya", totalBiaya || "0");
       formData.set("isiTujuan", isiTujuan.trim());
+      formData.set("closingText", closingTextValue.trim());
       formData.set("createdByName", createdByName.trim());
-      formData.set("approver1Title", approver1Title.trim());
-      formData.set("approver1Email", approver1Email.trim());
-      formData.set("approver2Title", approver2Title.trim());
-      formData.set("approver2Email", approver2Email.trim());
       formData.set(
-        "approver3Title",
-        useApprover3 ? approver3Title.trim() : ""
-      );
-      formData.set(
-        "approver3Email",
-        useApprover3 ? approver3Email.trim() : ""
+        "approvers",
+        JSON.stringify(
+          approvers.map((a) => ({
+            title: a.title.trim(),
+            email: a.email.trim(),
+          }))
+        )
       );
       if (removedAttachmentIds.length > 0) {
         formData.set("removeAttachmentIds", removedAttachmentIds.join(","));
@@ -403,9 +524,16 @@ export function MemoForm({
         });
         const data = await res.json();
         if (!res.ok) {
-          setError(data.error ?? "Gagal menyimpan memo.");
+          const errMsg = data.error ?? "Gagal menyimpan memo.";
+          setError(errMsg);
+          setModalState({
+            kind: "validation",
+            title: "Gagal Menyimpan Memo",
+            errors: [errMsg],
+          });
           return;
         }
+        setModalState(null);
         const devParam = data.devApprovalUrl
           ? `?devLink=${encodeURIComponent(data.devApprovalUrl)}`
           : "";
@@ -421,7 +549,13 @@ export function MemoForm({
       });
       const patchData = await patchRes.json();
       if (!patchRes.ok) {
-        setError(patchData.error ?? "Gagal memperbarui memo.");
+        const errMsg = patchData.error ?? "Gagal memperbarui memo.";
+        setError(errMsg);
+        setModalState({
+          kind: "validation",
+          title: "Gagal Memperbarui Memo",
+          errors: [errMsg],
+        });
         return;
       }
 
@@ -431,12 +565,18 @@ export function MemoForm({
         });
         const submitData = await submitRes.json();
         if (!submitRes.ok) {
-          setError(
+          const errMsg =
             submitData.error ??
-              "Perubahan tersimpan, namun gagal mengirim ke Atasan 1."
-          );
+            "Perubahan tersimpan, namun gagal mengirim ke Atasan 1.";
+          setError(errMsg);
+          setModalState({
+            kind: "validation",
+            title: "Gagal Mengirim Memo",
+            errors: [errMsg],
+          });
           return;
         }
+        setModalState(null);
         const devParam = submitData.devApprovalUrl
           ? `?devLink=${encodeURIComponent(submitData.devApprovalUrl)}`
           : "";
@@ -445,10 +585,17 @@ export function MemoForm({
         return;
       }
 
+      setModalState(null);
       router.push(`/memos/${initialMemo.id}`);
       router.refresh();
     } catch {
-      setError("Terjadi kesalahan jaringan saat menyimpan memo.");
+      const errMsg = "Terjadi kesalahan jaringan saat menyimpan memo.";
+      setError(errMsg);
+      setModalState({
+        kind: "validation",
+        title: "Kesalahan Jaringan",
+        errors: [errMsg],
+      });
     } finally {
       setSubmittingAction(null);
     }
@@ -456,7 +603,18 @@ export function MemoForm({
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitForm(true);
+    setError("");
+    const issues = validateFormInputs(true);
+    if (issues.length > 0) {
+      setError(issues[0]);
+      setModalState({
+        kind: "validation",
+        title: "Lengkapi Data Sebelum Mengirim",
+        errors: issues,
+      });
+      return;
+    }
+    setModalState({ kind: "confirm" });
   }
 
   const keptExistingAttachments = (initialMemo?.attachments ?? []).filter(
@@ -540,19 +698,8 @@ export function MemoForm({
         </div>
       )}
 
-      <datalist id="divisi-suggestions">
-        {divisionSuggestions.map((u) => (
-          <option key={u} value={u} />
-        ))}
-      </datalist>
-
-      <datalist id="unit-suggestions">
-        {unitSuggestions.map((u) => (
-          <option key={u} value={u} />
-        ))}
-      </datalist>
-
       <form
+        noValidate
         onSubmit={handleFormSubmit}
         className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
       >
@@ -563,12 +710,14 @@ export function MemoForm({
               <h2 className="text-sm font-semibold text-[#141517]">
                 Identitas dan Waktu Surat
               </h2>
-              <Link
-                href="/master-data"
-                className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
-              >
-                Kelola pilihan di Data Master
-              </Link>
+              {isAdmin && (
+                <Link
+                  href="/master-data"
+                  className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
+                >
+                  Kelola pilihan di Data Master
+                </Link>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -579,14 +728,15 @@ export function MemoForm({
                 >
                   Divisi
                 </label>
-                <input
+                <ComboSelectDropdown
                   id="divisi"
-                  type="text"
-                  list="divisi-suggestions"
-                  required
+                  ariaLabel="Divisi"
                   value={divisi}
-                  onChange={(e) => setDivisi(e.target.value.toUpperCase())}
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
+                  onChange={setDivisi}
+                  options={divisionSuggestions}
+                  uppercase
+                  required
+                  placeholder="Contoh: HRD"
                 />
               </div>
 
@@ -672,15 +822,15 @@ export function MemoForm({
                   Surat Ditujukan Kepada
                 </label>
                 <div className="flex gap-2">
-                  <input
+                  <ComboSelectDropdown
                     id="ditujukanUnit"
-                    type="text"
-                    list="unit-suggestions"
-                    required
+                    ariaLabel="Unit tujuan surat"
                     value={ditujukanUnit}
-                    onChange={(e) => setDitujukanUnit(e.target.value)}
+                    onChange={setDitujukanUnit}
+                    options={unitSuggestions}
+                    required
                     placeholder="Contoh: FA, Keuangan, GA…"
-                    className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
+                    className="min-w-0 flex-1"
                   />
                   {useScopeDropdown ? (
                     <SelectDropdown
@@ -725,15 +875,15 @@ export function MemoForm({
                   Surat Dari
                 </label>
                 <div className="flex gap-2">
-                  <input
+                  <ComboSelectDropdown
                     id="dariUnit"
-                    type="text"
-                    list="unit-suggestions"
-                    required
+                    ariaLabel="Unit pengirim surat"
                     value={dariUnit}
-                    onChange={(e) => setDariUnit(e.target.value)}
+                    onChange={setDariUnit}
+                    options={unitSuggestions}
+                    required
                     placeholder="Contoh: HRD…"
-                    className="min-w-0 flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
+                    className="min-w-0 flex-1"
                   />
                   {useScopeDropdown ? (
                     <SelectDropdown
@@ -898,6 +1048,24 @@ export function MemoForm({
             </div>
 
             <div>
+              <label
+                htmlFor="closingText"
+                className="mb-1.5 block text-xs font-medium text-[#575b61]"
+              >
+                Kalimat Penutup Surat
+              </label>
+              <textarea
+                id="closingText"
+                rows={3}
+                required
+                value={closingTextValue}
+                onChange={(e) => setClosingTextValue(e.target.value)}
+                placeholder="Tuliskan kalimat penutup yang akan tercetak di bagian bawah memo…"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12"
+              />
+            </div>
+
+            <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
                   htmlFor="lampiran"
@@ -1005,226 +1173,166 @@ export function MemoForm({
           </section>
 
           <section className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#141517]">
-                Tujuan Persetujuan Atasan
-              </h2>
-              <Link
-                href="/master-data"
-                className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
-              >
-                Atur daftar atasan
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#141517]">
-                  Atasan 1 (Tahap Pertama)
-                </div>
-
-                {approver1Presets.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="approver1Preset"
-                      className="mb-1 block text-xs font-medium text-[#575b61]"
-                    >
-                      Pilih dari Daftar Atasan 1
-                    </label>
-                    <SelectDropdown
-                      id="approver1Preset"
-                      size="sm"
-                      placeholder="Pilih pejabat Atasan 1…"
-                      value={selectedApprover1Id}
-                      onChange={(id) => handlePickApproverPreset(1, id)}
-                      options={approver1Presets}
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="approver1Title"
-                    className="mb-1 block text-xs font-medium text-[#575b61]"
-                  >
-                    Jabatan Atasan 1
-                  </label>
-                  <input
-                    id="approver1Title"
-                    type="text"
-                    required
-                    value={approver1Title}
-                    onChange={(e) => setApprover1Title(e.target.value)}
-                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="approver1Email"
-                    className="mb-1 block text-xs font-medium text-[#575b61]"
-                  >
-                    Email Atasan 1
-                  </label>
-                  <input
-                    id="approver1Email"
-                    type="email"
-                    spellCheck={false}
-                    value={approver1Email}
-                    onChange={(e) => setApprover1Email(e.target.value)}
-                    placeholder="atasan1@perusahaan.com…"
-                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-[#141517]">
-                  Atasan 2 ({useApprover3 ? "Tahap Kedua" : "Tahap Akhir"})
-                </div>
-
-                {approver2Presets.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="approver2Preset"
-                      className="mb-1 block text-xs font-medium text-[#575b61]"
-                    >
-                      Pilih dari Daftar Atasan 2
-                    </label>
-                    <SelectDropdown
-                      id="approver2Preset"
-                      size="sm"
-                      placeholder="Pilih pejabat Atasan 2…"
-                      value={selectedApprover2Id}
-                      onChange={(id) => handlePickApproverPreset(2, id)}
-                      options={approver2Presets}
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="approver2Title"
-                    className="mb-1 block text-xs font-medium text-[#575b61]"
-                  >
-                    Jabatan Atasan 2
-                  </label>
-                  <input
-                    id="approver2Title"
-                    type="text"
-                    required
-                    value={approver2Title}
-                    onChange={(e) => setApprover2Title(e.target.value)}
-                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="approver2Email"
-                    className="mb-1 block text-xs font-medium text-[#575b61]"
-                  >
-                    Email Atasan 2
-                  </label>
-                  <input
-                    id="approver2Email"
-                    type="email"
-                    spellCheck={false}
-                    value={approver2Email}
-                    onChange={(e) => setApprover2Email(e.target.value)}
-                    placeholder="atasan2@perusahaan.com…"
-                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {useApprover3 ? (
-              <div className="rounded-lg border border-[#e5e5e0] bg-[#fafaf8] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-[#141517]">
-                    Atasan 3 (Tahap Akhir)
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUseApprover3(false);
-                      setSelectedApprover3Id("");
-                      setApprover3Title("");
-                      setApprover3Email("");
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#8f2d2d] hover:underline"
-                  >
-                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    Hapus Tahap 3
-                  </button>
-                </div>
-
-                {approver3Presets.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="approver3Preset"
-                      className="mb-1 block text-xs font-medium text-[#575b61]"
-                    >
-                      Pilih dari Daftar Atasan 3
-                    </label>
-                    <SelectDropdown
-                      id="approver3Preset"
-                      size="sm"
-                      placeholder="Pilih pejabat Atasan 3…"
-                      value={selectedApprover3Id}
-                      onChange={(id) => handlePickApproverPreset(3, id)}
-                      options={approver3Presets}
-                    />
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="approver3Title"
-                      className="mb-1 block text-xs font-medium text-[#575b61]"
-                    >
-                      Jabatan Atasan 3
-                    </label>
-                    <input
-                      id="approver3Title"
-                      type="text"
-                      required
-                      value={approver3Title}
-                      onChange={(e) => setApprover3Title(e.target.value)}
-                      placeholder="Misal: Direktur"
-                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="approver3Email"
-                      className="mb-1 block text-xs font-medium text-[#575b61]"
-                    >
-                      Email Atasan 3
-                    </label>
-                    <input
-                      id="approver3Email"
-                      type="email"
-                      spellCheck={false}
-                      value={approver3Email}
-                      onChange={(e) => setApprover3Email(e.target.value)}
-                      placeholder="atasan3@perusahaan.com…"
-                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <button
-                  type="button"
-                  onClick={() => setUseApprover3(true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
-                >
-                  + Tambah Atasan 3 (Opsional)
-                </button>
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Alur Persetujuan Atasan ({approvers.length} Tahap)
+                </h2>
+                <p className="mt-0.5 text-xs text-[#787d85]">
+                  Email dikirim berurutan dari Tahap 1 hingga tahap akhir. Anda dapat menambah, menghapus, atau mengurutkan tahap sesuka kebutuhan.
+                </p>
               </div>
-            )}
+              {isAdmin && (
+                <Link
+                  href="/master-data"
+                  className="text-[11px] font-medium text-[#575b61] underline-offset-2 hover:text-[#141517] hover:underline"
+                >
+                  Atur daftar atasan
+                </Link>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {approvers.map((row, idx) => {
+                const stepNum = idx + 1;
+                const roleHint =
+                  approvers.length === 1
+                    ? "Pertama & Akhir"
+                    : idx === 0
+                      ? "Pertama"
+                      : idx === approvers.length - 1
+                        ? "Akhir"
+                        : "Lanjutan";
+                const presets = getPresetsForStep(stepNum);
+
+                return (
+                  <div
+                    key={row.key}
+                    className="rounded-lg border border-[#e5e5e0] bg-[#fafaf8] p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#18191c] text-xs font-semibold text-white tabular-nums">
+                          {stepNum}
+                        </span>
+                        <div>
+                          <span className="text-xs font-semibold text-[#141517]">
+                            Tahap {stepNum}
+                          </span>
+                          <span className="ml-1.5 text-[11px] font-medium text-[#787d85]">
+                            ({roleHint})
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {presets.length > 0 && (
+                          <SelectDropdown
+                            ariaLabel={`Pilih pejabat preset untuk Tahap ${stepNum}`}
+                            size="sm"
+                            placeholder="Pilih dari daftar…"
+                            value=""
+                            onChange={(id) =>
+                              handleApplyApproverPreset(idx, id)
+                            }
+                            options={presets}
+                            className="w-48 sm:w-56"
+                          />
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveApprover(idx, -1)}
+                          title="Geser naik"
+                          aria-label={`Geser Tahap ${stepNum} ke atas`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === approvers.length - 1}
+                          onClick={() => moveApprover(idx, 1)}
+                          title="Geser turun"
+                          aria-label={`Geser Tahap ${stepNum} ke bawah`}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#e5e5e0] bg-white text-[#575b61] hover:bg-[#f1f1ed] hover:text-[#141517] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ArrowDown
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5"
+                          />
+                        </button>
+
+                        {approvers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeApprover(idx)}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[#f2d0d0] bg-white px-2 text-xs font-medium text-[#8f2d2d] hover:bg-[#fdf0f0]"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3 w-3" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor={`approver-title-${row.key}`}
+                          className="mb-1 block text-xs font-medium text-[#575b61]"
+                        >
+                          Jabatan
+                        </label>
+                        <input
+                          id={`approver-title-${row.key}`}
+                          type="text"
+                          required
+                          value={row.title}
+                          onChange={(e) =>
+                            updateApproverField(idx, "title", e.target.value)
+                          }
+                          placeholder={`Contoh: Atasan Tahap ${stepNum}`}
+                          className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`approver-email-${row.key}`}
+                          className="mb-1 block text-xs font-medium text-[#575b61]"
+                        >
+                          Email Atasan
+                        </label>
+                        <input
+                          id={`approver-email-${row.key}`}
+                          type="email"
+                          spellCheck={false}
+                          value={row.email}
+                          onChange={(e) =>
+                            updateApproverField(idx, "email", e.target.value)
+                          }
+                          placeholder="atasan@perusahaan.com…"
+                          className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={addApproverStep}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3.5 py-2 text-xs font-medium text-[#141517] transition-colors hover:bg-[#fafaf8]"
+              >
+                <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Tambah Tahap Atasan</span>
+              </button>
+            </div>
           </section>
 
           <div className="flex flex-col-reverse gap-3 bg-[#fafaf8] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
@@ -1277,14 +1385,29 @@ export function MemoForm({
             kategoriBiaya={kategoriBiaya}
             totalBiaya={totalBiaya}
             isiTujuan={isiTujuan}
-            closingText={closingText}
+            closingText={closingTextValue}
             createdByName={createdByName || creatorName}
-            approver1Title={approver1Title}
-            approver1ApprovedAt={initialMemo?.approver1ApprovedAt}
-            approver2Title={approver2Title}
-            approver2ApprovedAt={initialMemo?.approver2ApprovedAt}
-            approver3Title={useApprover3 ? approver3Title : ""}
-            approver3ApprovedAt={initialMemo?.approver3ApprovedAt}
+            approver1Title={approvers[0]?.title ?? ""}
+            approver1ApprovedAt={
+              initialMemo?.approvers?.[0]?.approvedAt ??
+              initialMemo?.approver1ApprovedAt
+            }
+            approver2Title={approvers[1]?.title ?? ""}
+            approver2ApprovedAt={
+              initialMemo?.approvers?.[1]?.approvedAt ??
+              initialMemo?.approver2ApprovedAt
+            }
+            approver3Title={approvers[2]?.title ?? ""}
+            approver3ApprovedAt={
+              initialMemo?.approvers?.[2]?.approvedAt ??
+              initialMemo?.approver3ApprovedAt
+            }
+            approvers={approvers.map((a, idx) => ({
+              step: idx + 1,
+              title: a.title,
+              approvedAt: initialMemo?.approvers?.[idx]?.approvedAt ?? null,
+            }))}
+            currentApprovalStep={initialMemo?.currentApprovalStep ?? 0}
             status={initialMemo?.status ?? "DRAFT"}
             attachments={[
               ...keptExistingAttachments.map((att) => ({
@@ -1296,6 +1419,191 @@ export function MemoForm({
           />
         </aside>
       </form>
+
+      {modalState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="memo-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141517]/40 p-4 backdrop-blur-[1px]"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-xl border border-[#dcdcd6] bg-white shadow-2xl">
+            {modalState.kind === "validation" ? (
+              <>
+                <div className="flex items-start justify-between gap-3 border-b border-[#e5e5e0] bg-[#fdf0f0] px-5 py-4">
+                  <div className="flex items-center gap-2.5 text-[#8f2d2d]">
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0"
+                    />
+                    <h3
+                      id="memo-modal-title"
+                      className="text-sm font-semibold"
+                    >
+                      {modalState.title}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setModalState(null)}
+                    aria-label="Tutup peringatan"
+                    className="cursor-pointer rounded-md p-1 text-[#8f2d2d] hover:bg-[#fae3e3]"
+                  >
+                    <X aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="px-5 py-4">
+                  <p className="text-xs text-[#575b61]">
+                    Mohon periksa beberapa hal berikut sebelum melanjutkan:
+                  </p>
+                  <ul className="mt-2.5 max-h-60 space-y-1.5 overflow-y-auto text-xs text-[#141517]">
+                    {modalState.errors.map((err, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#b43c3c]" />
+                        <span>{err}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="flex justify-end border-t border-[#e5e5e0] bg-[#fafaf8] px-5 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setModalState(null)}
+                    className="cursor-pointer rounded-lg bg-[#18191c] px-4 py-2 text-xs font-medium text-white hover:bg-[#2b2d33]"
+                  >
+                    Tutup & Perbaiki
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start justify-between gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] px-5 py-4">
+                  <div className="flex items-center gap-2.5 text-[#141517]">
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0 text-[#1e6f50]"
+                    />
+                    <h3
+                      id="memo-modal-title"
+                      className="text-sm font-semibold"
+                    >
+                      Konfirmasi Simpan &amp; Kirim Memo
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submittingAction !== null}
+                    onClick={() => setModalState(null)}
+                    aria-label="Tutup konfirmasi"
+                    className="cursor-pointer rounded-md p-1 text-[#787d85] hover:bg-[#efefec] hover:text-[#141517] disabled:opacity-40"
+                  >
+                    <X aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3.5 px-5 py-4 text-xs">
+                  <p className="text-[#575b61]">
+                    Memo akan disimpan dan tautan persetujuan akan langsung dikirim otomatis ke email{" "}
+                    <strong className="font-semibold text-[#141517]">
+                      Atasan Tahap 1
+                    </strong>
+                    . Pastikan ringkasan berikut sudah benar:
+                  </p>
+
+                  <div className="space-y-1.5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] p-3">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#787d85]">Nomor Surat</span>
+                      <span className="font-semibold text-[#141517] tabular-nums">
+                        {nomorPreview}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#787d85]">Cluster</span>
+                      <span className="font-medium text-[#141517]">
+                        {cluster}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#787d85]">Total Biaya</span>
+                      <span className="font-semibold text-[#141517] tabular-nums">
+                        {formatRupiah(totalBiaya || 0)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#787d85]">Pembuat Memo</span>
+                      <span className="font-medium text-[#141517]">
+                        {createdByName}
+                      </span>
+                    </div>
+                    <div className="pt-1 text-[#787d85]">
+                      Perihal:{" "}
+                      <span className="font-medium text-[#141517]">
+                        {perihalSurat}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 font-semibold text-[#141517]">
+                      Urutan Persetujuan ({approvers.length} Tahap)
+                    </div>
+                    <ol className="max-h-36 space-y-1.5 overflow-y-auto rounded-lg border border-[#e5e5e0] bg-white p-2.5">
+                      {approvers.map((app, idx) => (
+                        <li
+                          key={app.key}
+                          className="flex items-start justify-between gap-2"
+                        >
+                          <span className="font-medium text-[#141517]">
+                            {idx + 1}. {app.title}
+                          </span>
+                          <span className="truncate text-[#575b61]">
+                            {app.email}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+
+                  {error && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-[#f2d0d0] bg-[#fdf0f0] px-3 py-2 text-xs text-[#8f2d2d]"
+                    >
+                      {error}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-[#e5e5e0] bg-[#fafaf8] px-5 py-3 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    disabled={submittingAction !== null}
+                    onClick={() => setModalState(null)}
+                    className="cursor-pointer rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-xs font-medium text-[#575b61] hover:bg-[#f1f1ed] disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submittingAction !== null}
+                    onClick={() => submitForm(true)}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                  >
+                    <Send aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>
+                      {submittingAction === "submit"
+                        ? "Mengirim…"
+                        : "Ya, Simpan & Kirim"}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -83,7 +83,11 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
-  if (pathname.startsWith("/audit-logs") && session.role !== "ADMIN") {
+  if (
+    (pathname.startsWith("/audit-logs") ||
+      pathname.startsWith("/master-data")) &&
+    session.role !== "ADMIN"
+  ) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
@@ -91,12 +95,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/",
-    "/login",
-    "/memos/:path*",
-    "/master-data/:path*",
-    "/settings/:path*",
-    "/audit-logs/:path*",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/|approve/).*)"],
 };

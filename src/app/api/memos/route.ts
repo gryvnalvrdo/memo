@@ -23,20 +23,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const limit = checkRateLimit(
-    `memo-create:${user.id.toString()}`,
-    30,
-    60 * 1000
-  );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Terlalu banyak pembuatan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
-      },
-      { status: 429 }
-    );
-  }
-
   const { searchParams } = request.nextUrl;
   const statusFilter = searchParams.get("status")?.trim() ?? "ALL";
   const clusterFilter = searchParams.get("cluster")?.trim() ?? "ALL";
@@ -52,7 +38,12 @@ export async function GET(request: NextRequest) {
         MemoStatus.PENDING_APPROVAL_1,
         MemoStatus.PENDING_APPROVAL_2,
         MemoStatus.PENDING_APPROVAL_3,
+        MemoStatus.PENDING_APPROVAL,
       ],
+    };
+  } else if (statusFilter === "PENDING_APPROVAL_3") {
+    where.status = {
+      in: [MemoStatus.PENDING_APPROVAL_3, MemoStatus.PENDING_APPROVAL],
     };
   } else if (
     statusFilter !== "ALL" &&
@@ -87,6 +78,7 @@ export async function GET(request: NextRequest) {
         perihalSurat: true,
         totalBiaya: true,
         status: true,
+        currentApprovalStep: true,
         lastRevisionNote: true,
         lastRevisionBy: true,
         updatedAt: true,
@@ -117,22 +109,34 @@ export async function GET(request: NextRequest) {
   const pending1 = countMap.get(MemoStatus.PENDING_APPROVAL_1) ?? 0;
   const pending2 = countMap.get(MemoStatus.PENDING_APPROVAL_2) ?? 0;
   const pending3 = countMap.get(MemoStatus.PENDING_APPROVAL_3) ?? 0;
+  const pendingMore = countMap.get(MemoStatus.PENDING_APPROVAL) ?? 0;
   const approved = countMap.get(MemoStatus.APPROVED) ?? 0;
   const rejected = countMap.get(MemoStatus.REJECTED) ?? 0;
 
   return NextResponse.json({
     memos: memos.map(serializeMemoRow),
     counts: {
-      total: revision + draft + pending1 + pending2 + pending3 + approved + rejected,
+      total:
+        revision +
+        draft +
+        pending1 +
+        pending2 +
+        pending3 +
+        pendingMore +
+        approved +
+        rejected,
       needAction: revision + draft,
       revision,
       draft,
       pending1,
       pending2,
-      pending3,
+      pending3: pending3 + pendingMore,
       approved,
       rejected,
     },
+  },
+  {
+    headers: { "Cache-Control": "private, no-store" },
   });
 }
 
@@ -175,13 +179,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsedResult.error }, { status: 400 });
   }
 
-  const { data, submitNow, attachments } = parsedResult.payload;
+  const { data, approvers, submitNow, attachments } = parsedResult.payload;
   const clientIp = getClientIp(request);
 
   const settings = await getAppSettingsCached();
 
   const suratDitujukan = formatSuratParty(data.ditujukanUnit, data.ditujukanScope);
   const suratDari = formatSuratParty(data.dariUnit, data.dariScope);
+  const firstApprover = approvers[0];
+  const secondApprover = approvers[1];
+  const thirdApprover = approvers[2];
 
   const createdMemo = await prisma.$transaction(async (tx) => {
     const counter = await tx.memoCounter.upsert({
@@ -222,7 +229,7 @@ export async function POST(request: NextRequest) {
         actorName: user.name,
         actorEmail: user.email,
         action: LogAction.SUBMITTED,
-        note: `Dikirim untuk persetujuan Atasan 1 (${data.approver1Title}).`,
+        note: `Dikirim untuk persetujuan Atasan 1 (${firstApprover.title}).`,
         ipAddress: clientIp,
       });
     }
@@ -247,15 +254,24 @@ export async function POST(request: NextRequest) {
         kategoriBiaya: data.kategoriBiaya,
         totalBiaya: buildDecimal(data.totalBiaya),
         isiTujuan: data.isiTujuan,
+        closingText: data.closingText || settings.closingText,
         status: submitNow ? MemoStatus.PENDING_APPROVAL_1 : MemoStatus.DRAFT,
-        approver1Title: data.approver1Title,
-        approver1Email: data.approver1Email,
-        approver2Title: data.approver2Title,
-        approver2Email: data.approver2Email,
-        approver3Title: data.approver3Title || null,
-        approver3Email: data.approver3Email || null,
+        currentApprovalStep: submitNow ? 1 : 0,
+        approver1Title: firstApprover.title,
+        approver1Email: firstApprover.email,
+        approver2Title: secondApprover?.title ?? "",
+        approver2Email: secondApprover?.email ?? "",
+        approver3Title: thirdApprover?.title || null,
+        approver3Email: thirdApprover?.email || null,
         createdById: user.id,
         createdByName: data.createdByName || user.name,
+        approvers: {
+          create: approvers.map((a) => ({
+            step: a.step,
+            title: a.title,
+            email: a.email,
+          })),
+        },
         ...(attachments.length > 0
           ? {
               attachments: {
@@ -273,6 +289,9 @@ export async function POST(request: NextRequest) {
         },
       },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,
@@ -309,8 +328,8 @@ export async function POST(request: NextRequest) {
     dispatchInfo = await issueStepTokenAndDispatchEmail({
       memoId: createdMemo.id,
       step: 1,
-      approverEmail: createdMemo.approver1Email,
-      approverTitle: createdMemo.approver1Title,
+      approverEmail: firstApprover.email,
+      approverTitle: firstApprover.title,
       companyName: settings.companyName,
     });
   }

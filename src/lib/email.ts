@@ -30,13 +30,24 @@ export interface EmailMemoSummary {
   approver1ApprovedAt?: Date | string | null;
   approver2Title?: string;
   approver2ApprovedAt?: Date | string | null;
+  priorApprovals?: Array<{
+    step: number;
+    title: string;
+    approvedAt: Date | string;
+  }>;
   attachmentNames?: string[];
 }
 
+function getGmailUser(): string {
+  return process.env.GMAIL_USER?.trim() || "";
+}
+
+function getGmailAppPassword(): string {
+  return process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim() || "";
+}
+
 export function isSmtpConfigured(): boolean {
-  return Boolean(
-    process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()
-  );
+  return Boolean(getGmailUser() && getGmailAppPassword());
 }
 
 function getAppBaseUrl(): string {
@@ -46,8 +57,8 @@ function getAppBaseUrl(): string {
 }
 
 function createTransporter() {
-  const user = process.env.GMAIL_USER?.trim();
-  const pass = process.env.GMAIL_APP_PASSWORD?.trim();
+  const user = getGmailUser();
+  const pass = getGmailAppPassword();
   if (!user || !pass) return null;
 
   return nodemailer.createTransport({
@@ -59,12 +70,39 @@ function createTransporter() {
 }
 
 function getFromAddress(): string {
-  const user = process.env.GMAIL_USER?.trim() ?? "";
+  const user = getGmailUser();
   const fromName = (process.env.EMAIL_FROM_NAME?.trim() || "HRD Memo Internal").replace(
     /["\r\n]/g,
     ""
   );
   return `"${fromName}" <${user}>`;
+}
+
+function getReplyToAddress(): string | undefined {
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim() || getGmailUser();
+  return replyTo || undefined;
+}
+
+function buildMemoRowsPlainText(memo: EmailMemoSummary): string {
+  const attachmentText =
+    memo.attachmentNames && memo.attachmentNames.length > 0
+      ? memo.attachmentNames.join(", ")
+      : "Tidak ada lampiran";
+
+  return [
+    `Nomor Surat      : ${memo.nomorSurat}`,
+    `Divisi / Cluster : ${memo.divisi} / ${getClusterLabel(memo.cluster)}`,
+    `Tanggal Surat    : ${formatDateId(memo.tanggalSurat)}`,
+    `Ditujukan Kepada : ${memo.suratDitujukan}`,
+    `Surat Dari       : ${memo.suratDari}`,
+    `Perihal          : ${memo.perihalSurat}`,
+    `Kategori Biaya   : ${memo.kategoriBiaya}`,
+    `Total Biaya      : ${formatRupiah(memo.totalBiaya)}`,
+    `Pengantar        : ${memo.pengantar}`,
+    `Isi / Tujuan     : ${memo.isiTujuan}`,
+    `Lampiran         : ${attachmentText}`,
+    `Pembuat Memo     : ${memo.createdByName}`,
+  ].join("\n");
 }
 
 function buildMemoRowsHtml(memo: EmailMemoSummary): string {
@@ -102,8 +140,8 @@ function buildMemoRowsHtml(memo: EmailMemoSummary): string {
 export async function sendApprovalRequestEmail(params: {
   to: string;
   approverTitle: string;
-  step: 1 | 2 | 3;
-  totalSteps?: 2 | 3;
+  step: number;
+  totalSteps?: number;
   memo: EmailMemoSummary;
   rawToken: string;
   companyName: string;
@@ -138,19 +176,27 @@ export async function sendApprovalRequestEmail(params: {
 
   const totalSteps = params.totalSteps ?? 2;
   const approvedNotes: string[] = [];
-  if (params.step >= 2 && params.memo.approver1ApprovedAt) {
-    approvedNotes.push(
-      `<strong>Status Tahap 1:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver1Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver1ApprovedAt))} WITA.`
-    );
-  }
-  if (
-    params.step === 3 &&
-    params.memo.approver2ApprovedAt &&
-    params.memo.approver2Title
-  ) {
-    approvedNotes.push(
-      `<strong>Status Tahap 2:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver2Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver2ApprovedAt))} WITA.`
-    );
+  if (params.memo.priorApprovals && params.memo.priorApprovals.length > 0) {
+    for (const prior of params.memo.priorApprovals) {
+      approvedNotes.push(
+        `<strong>Status Tahap ${prior.step}:</strong> Telah disetujui oleh <strong>${escapeHtml(prior.title)}</strong> pada ${escapeHtml(formatDateTimeWita(prior.approvedAt))} WITA.`
+      );
+    }
+  } else {
+    if (params.step >= 2 && params.memo.approver1ApprovedAt) {
+      approvedNotes.push(
+        `<strong>Status Tahap 1:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver1Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver1ApprovedAt))} WITA.`
+      );
+    }
+    if (
+      params.step >= 3 &&
+      params.memo.approver2ApprovedAt &&
+      params.memo.approver2Title
+    ) {
+      approvedNotes.push(
+        `<strong>Status Tahap 2:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver2Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver2ApprovedAt))} WITA.`
+      );
+    }
   }
 
   const stepInfoHtml =
@@ -165,6 +211,21 @@ export async function sendApprovalRequestEmail(params: {
     : params.isResubmission
       ? `Memo Internal berikut telah direvisi oleh HRD dan diajukan kembali untuk persetujuan Anda (Tahap ${params.step} dari ${totalSteps}).`
       : `Mohon tinjauan dan keputusan Anda untuk Memo Internal berikut (Persetujuan Tahap ${params.step} dari ${totalSteps}).`;
+
+  const text = [
+    `${params.companyName} — Permohonan Persetujuan Memo Internal`,
+    "",
+    `Yth. ${params.approverTitle},`,
+    introNote,
+    "",
+    buildMemoRowsPlainText(params.memo),
+    "",
+    `Setujui      : ${approveUrl}`,
+    `Minta Revisi : ${revisionUrl}`,
+    `Tolak        : ${rejectUrl}`,
+    "",
+    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}. Tautan hanya berlaku satu kali selama 7 hari.`,
+  ].join("\n");
 
   const html = `
   <!DOCTYPE html>
@@ -199,8 +260,11 @@ export async function sendApprovalRequestEmail(params: {
               </td>
             </tr>
           </table>
-          <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+          <p style="margin:0 0 8px 0;font-size:12px;color:#64748b;line-height:1.5;">
             Tautan ini bersifat rahasia, hanya berlaku satu kali, dan otomatis kedaluwarsa dalam 7 hari.
+          </p>
+          <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5;">
+            Email ini dikirim otomatis oleh sistem Memo Internal ${escapeHtml(params.companyName)}. Tandai sebagai &quot;Bukan Spam&quot; atau simpan pengirim ini ke kontak Anda agar notifikasi selalu masuk ke Kotak Masuk Utama.
           </p>
         </td>
       </tr>
@@ -211,8 +275,10 @@ export async function sendApprovalRequestEmail(params: {
   try {
     await transporter.sendMail({
       from: getFromAddress(),
+      replyTo: getReplyToAddress(),
       to: params.to,
       subject,
+      text,
       html,
     });
     return { sent: true, skipped: false };
@@ -286,11 +352,25 @@ export async function sendPreviousApproverFyiEmail(params: {
   </body>
   </html>`;
 
+  const text = [
+    `${params.companyName} — Pemberitahuan Status Memo Internal`,
+    "",
+    `Yth. ${params.recipientTitle},`,
+    `Memo Internal ${params.memo.nomorSurat} yang sebelumnya Anda setujui telah ${actionLabel} oleh ${params.deciderTitle} dan dikembalikan ke HRD.`,
+    `Catatan ${params.deciderTitle}: ${params.note}`,
+    "",
+    buildMemoRowsPlainText(params.memo),
+    "",
+    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}.`,
+  ].join("\n");
+
   try {
     await transporter.sendMail({
       from: getFromAddress(),
+      replyTo: getReplyToAddress(),
       to: params.to,
       subject,
+      text,
       html,
     });
     return { sent: true, skipped: false };
@@ -318,8 +398,10 @@ export async function sendTestEmail(to: string, companyName: string): Promise<Em
   try {
     await transporter.sendMail({
       from: getFromAddress(),
+      replyTo: getReplyToAddress(),
       to,
       subject: `[Uji Coba Email] Sistem Memo Internal - ${companyName}`,
+      text: `Koneksi Gmail SMTP berhasil. Sistem Memo Internal (${companyName}) siap mengirim notifikasi persetujuan otomatis.`,
       html: `
         <div style="font-family:Arial,sans-serif;padding:20px;color:#0f172a;">
           <h2 style="margin:0 0 8px 0;">Koneksi Gmail SMTP Berhasil</h2>

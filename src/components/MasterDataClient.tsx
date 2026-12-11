@@ -54,12 +54,6 @@ const UNIT_KIND_OPTIONS = [
   { value: "UNIT", label: "Khusus Tujuan / Pengirim" },
 ] as const;
 
-const STEP_OPTIONS = [
-  { value: "1", label: "Tahap 1 (Atasan 1)" },
-  { value: "2", label: "Tahap 2 (Atasan 2)" },
-  { value: "3", label: "Tahap 3 (Atasan 3)" },
-] as const;
-
 export function MasterDataClient({
   initialData,
   userRole,
@@ -268,30 +262,9 @@ export function MasterDataClient({
     return data.approvers.filter((a) => a.clusterName === appClusterFilter);
   }, [data.approvers, appClusterFilter]);
 
-  function renderStatusChip(isActive: boolean) {
-    return (
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-          isActive
-            ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-            : "border-[#e2e2dc] bg-[#f1f1ed] text-[#575b61]"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${
-            isActive ? "bg-[#1e6f50]" : "bg-[#787d85]"
-          }`}
-        />
-        {isActive ? "Aktif" : "Nonaktif"}
-      </span>
-    );
-  }
-
   function renderRowActions(
     entity: TabKey,
     id: string,
-    isActive: boolean,
     onStartEdit: () => void
   ) {
     if (!isAdmin) {
@@ -311,22 +284,6 @@ export function MasterDataClient({
         >
           <Pencil aria-hidden="true" className="h-3 w-3 text-[#575b61]" />
           Ubah
-        </button>
-
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() =>
-            handlePatch(
-              entity,
-              id,
-              { isActive: !isActive },
-              isActive ? "Item dinonaktifkan." : "Item diaktifkan kembali."
-            )
-          }
-          className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517] disabled:opacity-50"
-        >
-          {isActive ? "Nonaktifkan" : "Aktifkan"}
         </button>
 
         {isConfirming ? (
@@ -493,8 +450,7 @@ export function MasterDataClient({
                   <tr>
                     <th className="px-5 py-3 w-40">Kode</th>
                     <th className="px-4 py-3">Nama Kategori</th>
-                    <th className="px-4 py-3 w-32">Status</th>
-                    <th className="px-5 py-3 text-right w-72">Aksi</th>
+                    <th className="px-5 py-3 text-right w-56">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
@@ -521,9 +477,6 @@ export function MasterDataClient({
                                 aria-label="Ubah nama kategori"
                                 className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
                               />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {renderStatusChip(cat.isActive)}
                             </td>
                             <td className="px-5 py-2.5 text-right">
                               <div className="inline-flex items-center gap-1.5">
@@ -567,14 +520,10 @@ export function MasterDataClient({
                             <td className="px-4 py-3 text-xs font-medium text-[#141517]">
                               {cat.name}
                             </td>
-                            <td className="px-4 py-3">
-                              {renderStatusChip(cat.isActive)}
-                            </td>
                             <td className="px-5 py-3 text-right whitespace-nowrap">
                               {renderRowActions(
                                 "cost-categories",
                                 cat.id,
-                                cat.isActive,
                                 () => {
                                   setEditingKey(`cost-categories:${cat.id}`);
                                   setEditCode(cat.code);
@@ -641,8 +590,7 @@ export function MasterDataClient({
                 <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
                   <tr>
                     <th className="px-5 py-3">Nama Cluster</th>
-                    <th className="px-4 py-3 w-32">Status</th>
-                    <th className="px-5 py-3 text-right w-72">Aksi</th>
+                    <th className="px-5 py-3 text-right w-56">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
@@ -662,9 +610,6 @@ export function MasterDataClient({
                           ) : (
                             item.name
                           )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {renderStatusChip(item.isActive)}
                         </td>
                         <td className="px-5 py-3 text-right whitespace-nowrap">
                           {isEditing ? (
@@ -697,7 +642,6 @@ export function MasterDataClient({
                             renderRowActions(
                               "clusters",
                               item.id,
-                              item.isActive,
                               () => {
                                 setEditingKey(`clusters:${item.id}`);
                                 setEditName(item.name);
@@ -762,8 +706,7 @@ export function MasterDataClient({
                 <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
                   <tr>
                     <th className="px-5 py-3">Nama Lingkup</th>
-                    <th className="px-4 py-3 w-32">Status</th>
-                    <th className="px-5 py-3 text-right w-72">Aksi</th>
+                    <th className="px-5 py-3 text-right w-56">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
@@ -783,9 +726,6 @@ export function MasterDataClient({
                           ) : (
                             item.name
                           )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {renderStatusChip(item.isActive)}
                         </td>
                         <td className="px-5 py-3 text-right whitespace-nowrap">
                           {isEditing ? (
@@ -818,7 +758,6 @@ export function MasterDataClient({
                             renderRowActions(
                               "scopes",
                               item.id,
-                              item.isActive,
                               () => {
                                 setEditingKey(`scopes:${item.id}`);
                                 setEditName(item.name);
@@ -901,8 +840,7 @@ export function MasterDataClient({
                   <tr>
                     <th className="px-5 py-3">Nama Unit / Divisi</th>
                     <th className="px-4 py-3">Penggunaan</th>
-                    <th className="px-4 py-3 w-32">Status</th>
-                    <th className="px-5 py-3 text-right w-72">Aksi</th>
+                    <th className="px-5 py-3 text-right w-56">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
@@ -938,9 +876,6 @@ export function MasterDataClient({
                             kindLabel
                           )}
                         </td>
-                        <td className="px-4 py-3">
-                          {renderStatusChip(item.isActive)}
-                        </td>
                         <td className="px-5 py-3 text-right whitespace-nowrap">
                           {isEditing ? (
                             <div className="inline-flex items-center gap-1.5">
@@ -972,7 +907,6 @@ export function MasterDataClient({
                             renderRowActions(
                               "units",
                               item.id,
-                              item.isActive,
                               () => {
                                 setEditingKey(`units:${item.id}`);
                                 setEditName(item.name);
@@ -1022,13 +956,17 @@ export function MasterDataClient({
                     htmlFor="newAppStep"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
                   >
-                    Tahap
+                    Tahap ke-
                   </label>
-                  <SelectDropdown
+                  <input
                     id="newAppStep"
+                    type="number"
+                    min={1}
+                    max={20}
+                    required
                     value={newAppStep}
-                    onChange={setNewAppStep}
-                    options={STEP_OPTIONS}
+                    onChange={(e) => setNewAppStep(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -1119,7 +1057,7 @@ export function MasterDataClient({
 
             <div className="flex flex-col gap-2 border-b border-[#efefec] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-xs text-[#575b61]">
-                Setiap cluster dapat memiliki pejabat bawaan Tahap 1, Tahap 2, dan opsional Tahap 3 sendiri yang otomatis terpilih saat membuat memo.
+                Setiap cluster dapat memiliki alur persetujuan bertahap tanpa batas (Tahap 1, 2, 3, dst.) yang otomatis terisi saat membuat memo.
               </div>
               <SelectDropdown
                 ariaLabel="Saring atasan berdasarkan cluster"
@@ -1140,7 +1078,6 @@ export function MasterDataClient({
                     <th className="px-4 py-3">Jabatan</th>
                     <th className="px-4 py-3">Nama</th>
                     <th className="px-4 py-3">Email Atasan</th>
-                    <th className="px-4 py-3 w-32">Status</th>
                     <th className="px-5 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
@@ -1148,7 +1085,7 @@ export function MasterDataClient({
                   {filteredApprovers.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={6}
                         className="px-5 py-8 text-center text-xs text-[#787d85]"
                       >
                         Belum ada atasan terdaftar untuk cluster ini.
@@ -1162,11 +1099,14 @@ export function MasterDataClient({
                           {isEditing ? (
                             <>
                               <td className="px-5 py-2.5">
-                                <SelectDropdown
-                                  size="sm"
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
                                   value={editStep}
-                                  onChange={setEditStep}
-                                  options={STEP_OPTIONS}
+                                  onChange={(e) => setEditStep(e.target.value)}
+                                  aria-label="Ubah nomor tahap"
+                                  className="w-20 rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs tabular-nums focus:border-[#18191c] focus:outline-none"
                                 />
                               </td>
                               <td className="px-4 py-2.5">
@@ -1208,9 +1148,6 @@ export function MasterDataClient({
                                   aria-label="Ubah email atasan"
                                   className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
                                 />
-                              </td>
-                              <td className="px-4 py-2.5">
-                                {renderStatusChip(item.isActive)}
                               </td>
                               <td className="px-5 py-2.5 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
@@ -1278,9 +1215,6 @@ export function MasterDataClient({
                               <td className="px-4 py-3 text-xs text-[#575b61]">
                                 {item.email || "Belum diisi"}
                               </td>
-                              <td className="px-4 py-3">
-                                {renderStatusChip(item.isActive)}
-                              </td>
                               <td className="px-5 py-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5">
                                   {isAdmin && !item.isDefault && (
@@ -1302,7 +1236,6 @@ export function MasterDataClient({
                                   {renderRowActions(
                                     "approvers",
                                     item.id,
-                                    item.isActive,
                                     () => {
                                       setEditingKey(`approvers:${item.id}`);
                                       setEditStep(String(item.step));

@@ -6,12 +6,15 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
-  return NextResponse.json({
-    user: {
-      id: user.id.toString(),
-      email: user.email,
-      name: user.name,
-      role: user.role,
+  return NextResponse.json(
+    {
+      user: {
+        id: user.id.toString(),
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
     },
-  });
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }

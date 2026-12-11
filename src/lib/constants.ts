@@ -37,6 +37,7 @@ export type MemoStatusValue =
   | "PENDING_APPROVAL_1"
   | "PENDING_APPROVAL_2"
   | "PENDING_APPROVAL_3"
+  | "PENDING_APPROVAL"
   | "REVISION_REQUESTED"
   | "APPROVED"
   | "REJECTED";
@@ -65,6 +66,12 @@ export const STATUS_META: Record<
   },
   PENDING_APPROVAL_3: {
     label: "Menunggu Atasan 3",
+    bgClass: "bg-[#e7e7e2]",
+    textClass: "text-[#141517]",
+    borderClass: "border-[#ccccc4]",
+  },
+  PENDING_APPROVAL: {
+    label: "Menunggu Persetujuan",
     bgClass: "bg-[#e7e7e2]",
     textClass: "text-[#141517]",
     borderClass: "border-[#ccccc4]",
@@ -172,6 +179,41 @@ export function formatDateTimeWita(dateInput: Date | string | null | undefined):
   return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute}`;
 }
 
+export function isPendingApprovalStatus(status: string): boolean {
+  return (
+    status === "PENDING_APPROVAL_1" ||
+    status === "PENDING_APPROVAL_2" ||
+    status === "PENDING_APPROVAL_3" ||
+    status === "PENDING_APPROVAL"
+  );
+}
+
+export function statusForApprovalStep(
+  step: number
+):
+  | "PENDING_APPROVAL_1"
+  | "PENDING_APPROVAL_2"
+  | "PENDING_APPROVAL_3"
+  | "PENDING_APPROVAL" {
+  if (step === 1) return "PENDING_APPROVAL_1";
+  if (step === 2) return "PENDING_APPROVAL_2";
+  if (step === 3) return "PENDING_APPROVAL_3";
+  return "PENDING_APPROVAL";
+}
+
+export function getPendingStepFromMemo(memo: {
+  status: string;
+  currentApprovalStep?: number;
+}): number {
+  if (memo.currentApprovalStep && memo.currentApprovalStep >= 1) {
+    return memo.currentApprovalStep;
+  }
+  if (memo.status === "PENDING_APPROVAL_1") return 1;
+  if (memo.status === "PENDING_APPROVAL_2") return 2;
+  if (memo.status === "PENDING_APPROVAL_3") return 3;
+  return 0;
+}
+
 export function hasApprover3(memo: {
   approver3Title?: string | null;
   approver3Email?: string | null;
@@ -180,8 +222,12 @@ export function hasApprover3(memo: {
 }
 
 export function getTotalApprovalSteps(memo: {
+  approvers?: Array<unknown>;
   approver3Title?: string | null;
   approver3Email?: string | null;
-}): 2 | 3 {
+}): number {
+  if (memo.approvers && memo.approvers.length > 0) {
+    return memo.approvers.length;
+  }
   return hasApprover3(memo) ? 3 : 2;
 }

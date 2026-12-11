@@ -16,7 +16,7 @@ interface ApprovalActionClientProps {
   token: string;
   companyName: string;
   step: number;
-  totalSteps?: 2 | 3;
+  totalSteps?: number;
   approverTitle: string;
   memo: SerializedMemo;
   initialIntent?: string;
@@ -98,14 +98,14 @@ export function ApprovalActionClient({
         title: "Permintaan Revisi Terkirim",
         desc:
           step >= 2
-            ? `Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan ${step === 2 ? "1" : "1 dan 2"}.`
+            ? "Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan tahap sebelumnya."
             : "Memo dikembalikan ke HRD melalui notifikasi portal beserta catatan revisi Anda.",
       },
       REJECT: {
         title: "Memo Ditolak",
         desc:
           step >= 2
-            ? `Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan ${step === 2 ? "1" : "1 dan 2"}.`
+            ? "Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan tahap sebelumnya."
             : "Penolakan telah dicatat di portal HRD beserta alasan Anda.",
       },
     };

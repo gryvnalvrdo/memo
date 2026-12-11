@@ -1,9 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LogAction, MemoStatus } from "@prisma/client";
+import { LogAction } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
+import { getPendingStepFromMemo, isPendingApprovalStatus } from "@/lib/constants";
 import { getAppSettingsCached } from "@/lib/master-data";
-import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
+import {
+  issueStepTokenAndDispatchEmail,
+  resolveApproversFromMemo,
+} from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
@@ -37,44 +41,30 @@ export async function POST(
     );
   }
 
-  const memo = await prisma.memo.findUnique({ where: { id: memoId } });
+  const memo = await prisma.memo.findUnique({
+    where: { id: memoId },
+    include: { approvers: { orderBy: { step: "asc" } } },
+  });
   if (!memo) {
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
 
-  if (
-    memo.status !== MemoStatus.PENDING_APPROVAL_1 &&
-    memo.status !== MemoStatus.PENDING_APPROVAL_2 &&
-    memo.status !== MemoStatus.PENDING_APPROVAL_3
-  ) {
+  if (!isPendingApprovalStatus(memo.status)) {
     return NextResponse.json(
       { error: "Pengingat hanya dapat dikirim saat memo menunggu persetujuan atasan." },
       { status: 409 }
     );
   }
 
-  const step: 1 | 2 | 3 =
-    memo.status === MemoStatus.PENDING_APPROVAL_1
-      ? 1
-      : memo.status === MemoStatus.PENDING_APPROVAL_2
-        ? 2
-        : 3;
-  const approverEmail =
-    step === 1
-      ? memo.approver1Email
-      : step === 2
-        ? memo.approver2Email
-        : (memo.approver3Email ?? "");
-  const approverTitle =
-    step === 1
-      ? memo.approver1Title
-      : step === 2
-        ? memo.approver2Title
-        : (memo.approver3Title ?? "Atasan 3");
+  const approversList = resolveApproversFromMemo(memo);
+  const step = getPendingStepFromMemo(memo);
+  const target = approversList.find((a) => a.step === step);
+  const approverEmail = target?.email ?? "";
+  const approverTitle = target?.title ?? `Atasan ${step}`;
 
-  if (!approverEmail.trim()) {
+  if (step < 1 || !approverEmail.trim()) {
     return NextResponse.json(
-      { error: `Email Atasan ${step} belum diisi.` },
+      { error: `Email Atasan ${step || ""} belum diisi.` },
       { status: 400 }
     );
   }
@@ -117,6 +107,9 @@ export async function POST(
   const refreshed = await prisma.memo.findUniqueOrThrow({
     where: { id: memoId },
     include: {
+      approvers: {
+        orderBy: { step: "asc" },
+      },
       attachments: {
         select: {
           id: true,

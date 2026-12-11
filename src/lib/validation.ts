@@ -5,6 +5,18 @@ export const loginSchema = z.object({
   password: z.string().min(6, "Kata sandi minimal 6 karakter.").max(128),
 });
 
+export const memoApproverInputSchema = z.object({
+  title: z.string().trim().min(2, "Jabatan atasan minimal 2 karakter.").max(120),
+  email: z
+    .string()
+    .trim()
+    .max(160)
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Format email atasan tidak valid."
+    ),
+});
+
 export const memoInputSchema = z.object({
   divisi: z.string().trim().min(1, "Divisi wajib diisi.").max(30),
   cluster: z.string().trim().min(1, "Cluster wajib dipilih.").max(80),
@@ -65,6 +77,7 @@ export const memoInputSchema = z.object({
     .trim()
     .min(5, "Isi/Tujuan minimal 5 karakter.")
     .max(4000),
+  closingText: z.string().trim().max(1500).optional().default(""),
   createdByName: z
     .string()
     .trim()
@@ -75,28 +88,29 @@ export const memoInputSchema = z.object({
       (val) => val === "" || val.length >= 2,
       "Nama pembuat memo minimal 2 karakter."
     ),
-  approver1Title: z
-    .string()
-    .trim()
-    .min(2, "Jabatan Atasan 1 wajib diisi.")
-    .max(120),
+  approvers: z
+    .array(memoApproverInputSchema)
+    .min(1, "Minimal 1 atasan persetujuan wajib diisi.")
+    .max(20, "Maksimal 20 tahap persetujuan.")
+    .optional(),
+  approver1Title: z.string().trim().max(120).optional().default(""),
   approver1Email: z
     .string()
     .trim()
     .max(160)
+    .optional()
+    .default("")
     .refine(
       (val) => val === "" || z.string().email().safeParse(val).success,
       "Format email Atasan 1 tidak valid."
     ),
-  approver2Title: z
-    .string()
-    .trim()
-    .min(2, "Jabatan Atasan 2 wajib diisi.")
-    .max(120),
+  approver2Title: z.string().trim().max(120).optional().default(""),
   approver2Email: z
     .string()
     .trim()
     .max(160)
+    .optional()
+    .default("")
     .refine(
       (val) => val === "" || z.string().email().safeParse(val).success,
       "Format email Atasan 2 tidak valid."
@@ -113,19 +127,35 @@ export const memoInputSchema = z.object({
       "Format email Atasan 3 tidak valid."
     ),
 }).superRefine((data, ctx) => {
-  if (data.approver3Title.length > 0 && data.approver3Title.length < 2) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["approver3Title"],
-      message: "Jabatan Atasan 3 minimal 2 karakter.",
-    });
-  }
-  if (data.approver3Email.length > 0 && data.approver3Title.length === 0) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["approver3Title"],
-      message: "Jabatan Atasan 3 wajib diisi jika email Atasan 3 diisi.",
-    });
+  if (!data.approvers || data.approvers.length === 0) {
+    if (data.approver1Title.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approver1Title"],
+        message: "Jabatan Atasan 1 minimal 2 karakter.",
+      });
+    }
+    if (data.approver2Title.length > 0 && data.approver2Title.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approver2Title"],
+        message: "Jabatan Atasan 2 minimal 2 karakter.",
+      });
+    }
+    if (data.approver3Title.length > 0 && data.approver3Title.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approver3Title"],
+        message: "Jabatan Atasan 3 minimal 2 karakter.",
+      });
+    }
+    if (data.approver3Email.length > 0 && data.approver3Title.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["approver3Title"],
+        message: "Jabatan Atasan 3 wajib diisi jika email Atasan 3 diisi.",
+      });
+    }
   }
 });
 
@@ -213,9 +243,11 @@ export const masterUnitSchema = z.object({
 });
 
 export const masterApproverSchema = z.object({
-  step: z.coerce.number().int().refine((v) => v === 1 || v === 2 || v === 3, {
-    message: "Tahap atasan harus 1, 2, atau 3.",
-  }),
+  step: z.coerce
+    .number()
+    .int()
+    .min(1, "Tahap atasan minimal 1.")
+    .max(20, "Tahap atasan maksimal 20."),
   clusterName: z.string().trim().max(80).optional().default(""),
   title: z.string().trim().min(2, "Jabatan atasan minimal 2 karakter.").max(120),
   name: z.string().trim().max(120).optional().default(""),

@@ -8,35 +8,48 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function resolveApproverForCluster(
-  step: 1 | 2 | 3,
+function resolveClusterApproverChain(
   clusterName: string,
   approvers: Awaited<ReturnType<typeof getActiveMasterDataCached>>["approvers"],
-  fallbackTitle: string,
-  fallbackEmail: string
-) {
-  const clusterDefault = approvers.find(
-    (a) => a.step === step && a.clusterName === clusterName && a.isDefault
-  );
-  if (clusterDefault) {
-    return { title: clusterDefault.title, email: clusterDefault.email };
-  }
-  const clusterAny = approvers.find(
-    (a) => a.step === step && a.clusterName === clusterName
-  );
-  if (clusterAny) {
-    return { title: clusterAny.title, email: clusterAny.email };
-  }
-  if (step === 3) {
+  settings: Awaited<ReturnType<typeof getAppSettingsCached>>
+): Array<{ title: string; email: string }> {
+  const clusterSteps = Array.from(
+    new Set(
+      approvers
+        .filter((a) => a.clusterName === clusterName)
+        .map((a) => a.step)
+    )
+  ).sort((a, b) => a - b);
+
+  const steps = clusterSteps.length > 0 ? clusterSteps : [1, 2];
+
+  return steps.map((step) => {
+    const exactDefault = approvers.find(
+      (a) => a.step === step && a.clusterName === clusterName && a.isDefault
+    );
+    if (exactDefault) {
+      return { title: exactDefault.title, email: exactDefault.email };
+    }
+    const exactAny = approvers.find(
+      (a) => a.step === step && a.clusterName === clusterName
+    );
+    if (exactAny) {
+      return { title: exactAny.title, email: exactAny.email };
+    }
+    const globalDefault = approvers.find(
+      (a) => a.step === step && a.clusterName === "" && a.isDefault
+    );
+    if (globalDefault) {
+      return { title: globalDefault.title, email: globalDefault.email };
+    }
+    if (step === 1) {
+      return { title: settings.approver1Title, email: settings.approver1Email };
+    }
+    if (step === 2) {
+      return { title: settings.approver2Title, email: settings.approver2Email };
+    }
     return { title: "", email: "" };
-  }
-  const globalDefault = approvers.find(
-    (a) => a.step === step && a.clusterName === "" && a.isDefault
-  );
-  if (globalDefault) {
-    return { title: globalDefault.title, email: globalDefault.email };
-  }
-  return { title: fallbackTitle, email: fallbackEmail };
+  });
 }
 
 export default async function NewMemoPage() {
@@ -48,44 +61,30 @@ export default async function NewMemoPage() {
   ]);
 
   const initialCluster = masterData.clusters[0]?.name ?? "Head Office";
-  const app1 = resolveApproverForCluster(
-    1,
+  const defaultApproversList = resolveClusterApproverChain(
     initialCluster,
     masterData.approvers,
-    settings.approver1Title,
-    settings.approver1Email
-  );
-  const app2 = resolveApproverForCluster(
-    2,
-    initialCluster,
-    masterData.approvers,
-    settings.approver2Title,
-    settings.approver2Email
-  );
-  const app3 = resolveApproverForCluster(
-    3,
-    initialCluster,
-    masterData.approvers,
-    "",
-    ""
+    settings
   );
 
   return (
     <MemoForm
       mode="create"
+      userRole={user?.role ?? "HRD"}
       nextSequenceNumber={lastNumber + 1}
       memoPrefix={settings.memoPrefix}
       defaultDivision={settings.defaultDivision}
       companyName={settings.companyName}
       closingText={settings.closingText}
       creatorName={user?.name ?? "Admin HRD"}
+      defaultApproversList={defaultApproversList}
       defaultApprovers={{
-        approver1Title: app1.title,
-        approver1Email: app1.email,
-        approver2Title: app2.title,
-        approver2Email: app2.email,
-        approver3Title: app3.title,
-        approver3Email: app3.email,
+        approver1Title: defaultApproversList[0]?.title ?? settings.approver1Title,
+        approver1Email: defaultApproversList[0]?.email ?? settings.approver1Email,
+        approver2Title: defaultApproversList[1]?.title ?? settings.approver2Title,
+        approver2Email: defaultApproversList[1]?.email ?? settings.approver2Email,
+        approver3Title: defaultApproversList[2]?.title ?? "",
+        approver3Email: defaultApproversList[2]?.email ?? "",
       }}
       masterData={masterData}
     />

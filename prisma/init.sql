@@ -5,13 +5,13 @@ CREATE SCHEMA IF NOT EXISTS "public";
 CREATE TYPE "UserRole" AS ENUM ('ADMIN', 'HRD');
 
 -- CreateEnum
-CREATE TYPE "MemoStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL_1', 'PENDING_APPROVAL_2', 'PENDING_APPROVAL_3', 'REVISION_REQUESTED', 'APPROVED', 'REJECTED');
+CREATE TYPE "MemoStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL_1', 'PENDING_APPROVAL_2', 'PENDING_APPROVAL_3', 'PENDING_APPROVAL', 'REVISION_REQUESTED', 'APPROVED', 'REJECTED');
 
 -- CreateEnum
 CREATE TYPE "LogAction" AS ENUM ('CREATED', 'SUBMITTED', 'RESUBMITTED', 'APPROVED', 'REVISION_REQUESTED', 'REJECTED', 'WITHDRAWN', 'REMINDER_SENT', 'EMAIL_SENT', 'EMAIL_FAILED');
 
 -- CreateEnum
-CREATE TYPE "NotificationType" AS ENUM ('APPROVED_STEP_1', 'APPROVED_STEP_2', 'APPROVED_FINAL', 'REVISION_REQUESTED', 'REJECTED');
+CREATE TYPE "NotificationType" AS ENUM ('APPROVED_STEP_1', 'APPROVED_STEP_2', 'APPROVED_STEP', 'APPROVED_FINAL', 'REVISION_REQUESTED', 'REJECTED');
 
 -- CreateTable
 CREATE TABLE "User" (
@@ -150,7 +150,9 @@ CREATE TABLE "Memo" (
     "kategoriBiaya" TEXT NOT NULL,
     "totalBiaya" DECIMAL(14,2) NOT NULL,
     "isiTujuan" TEXT NOT NULL,
+    "closingText" TEXT,
     "status" "MemoStatus" NOT NULL DEFAULT 'DRAFT',
+    "currentApprovalStep" INTEGER NOT NULL DEFAULT 0,
     "revisionCount" INTEGER NOT NULL DEFAULT 0,
     "lastRevisionNote" TEXT,
     "lastRevisionBy" TEXT,
@@ -245,6 +247,19 @@ CREATE TABLE "AuditLog" (
     CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "MemoApprover" (
+    "id" BIGSERIAL NOT NULL,
+    "memoId" BIGINT NOT NULL,
+    "step" INTEGER NOT NULL,
+    "title" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "approvedAt" TIMESTAMPTZ(6),
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MemoApprover_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
@@ -317,6 +332,12 @@ CREATE INDEX "AuditLog_createdAt_idx" ON "AuditLog"("createdAt" DESC);
 -- CreateIndex
 CREATE INDEX "AuditLog_category_createdAt_idx" ON "AuditLog"("category", "createdAt" DESC);
 
+-- CreateIndex
+CREATE INDEX "MemoApprover_memoId_step_idx" ON "MemoApprover"("memoId", "step");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MemoApprover_memoId_step_key" ON "MemoApprover"("memoId", "step");
+
 -- AddForeignKey
 ALTER TABLE "Memo" ADD CONSTRAINT "Memo_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
@@ -331,4 +352,7 @@ ALTER TABLE "ApprovalLog" ADD CONSTRAINT "ApprovalLog_memoId_fkey" FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE "Notification" ADD CONSTRAINT "Notification_memoId_fkey" FOREIGN KEY ("memoId") REFERENCES "Memo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MemoApprover" ADD CONSTRAINT "MemoApprover_memoId_fkey" FOREIGN KEY ("memoId") REFERENCES "Memo"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

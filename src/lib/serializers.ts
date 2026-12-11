@@ -2,9 +2,18 @@ import type {
   AppSetting,
   ApprovalLog,
   Memo,
+  MemoApprover,
   MemoAttachment,
   Notification,
 } from "@prisma/client";
+
+export interface SerializedMemoApprover {
+  id?: string;
+  step: number;
+  title: string;
+  email: string;
+  approvedAt: string | null;
+}
 
 export interface SerializedAttachment {
   id: string;
@@ -34,6 +43,7 @@ export interface SerializedMemoRow {
   perihalSurat: string;
   totalBiaya: string;
   status: string;
+  currentApprovalStep?: number;
   lastRevisionNote: string | null;
   lastRevisionBy: string | null;
   updatedAt: string;
@@ -59,7 +69,9 @@ export interface SerializedMemo {
   kategoriBiaya: string;
   totalBiaya: string;
   isiTujuan: string;
+  closingText: string | null;
   status: string;
+  currentApprovalStep: number;
   revisionCount: number;
   lastRevisionNote: string | null;
   lastRevisionBy: string | null;
@@ -72,6 +84,7 @@ export interface SerializedMemo {
   approver3Title: string | null;
   approver3Email: string | null;
   approver3ApprovedAt: string | null;
+  approvers: SerializedMemoApprover[];
   createdByName: string;
   createdAt: string;
   updatedAt: string;
@@ -89,6 +102,7 @@ export function serializeMemoRow(memo: {
   perihalSurat: string;
   totalBiaya: { toString(): string };
   status: string;
+  currentApprovalStep?: number;
   lastRevisionNote: string | null;
   lastRevisionBy: string | null;
   updatedAt: Date;
@@ -103,6 +117,7 @@ export function serializeMemoRow(memo: {
     perihalSurat: memo.perihalSurat,
     totalBiaya: memo.totalBiaya.toString(),
     status: memo.status,
+    currentApprovalStep: memo.currentApprovalStep ?? 0,
     lastRevisionNote: memo.lastRevisionNote,
     lastRevisionBy: memo.lastRevisionBy,
     updatedAt: memo.updatedAt.toISOString(),
@@ -135,12 +150,57 @@ export function serializeLog(log: ApprovalLog): SerializedLog {
 
 export function serializeMemo(
   memo: Memo & {
+    approvers?: MemoApprover[];
     attachments?: Array<
       Pick<MemoAttachment, "id" | "fileName" | "mimeType" | "fileSize" | "createdAt">
     >;
     logs?: ApprovalLog[];
   }
 ): SerializedMemo {
+  const serializedApprovers: SerializedMemoApprover[] =
+    memo.approvers && memo.approvers.length > 0
+      ? [...memo.approvers]
+          .sort((a, b) => a.step - b.step)
+          .map((a) => ({
+            id: a.id.toString(),
+            step: a.step,
+            title: a.title,
+            email: a.email,
+            approvedAt: a.approvedAt?.toISOString() ?? null,
+          }))
+      : [
+          ...(memo.approver1Title
+            ? [
+                {
+                  step: 1,
+                  title: memo.approver1Title,
+                  email: memo.approver1Email,
+                  approvedAt: memo.approver1ApprovedAt?.toISOString() ?? null,
+                },
+              ]
+            : []),
+          ...(memo.approver2Title
+            ? [
+                {
+                  step: 2,
+                  title: memo.approver2Title,
+                  email: memo.approver2Email,
+                  approvedAt: memo.approver2ApprovedAt?.toISOString() ?? null,
+                },
+              ]
+            : []),
+          ...(memo.approver3Title?.trim()
+            ? [
+                {
+                  step: 3,
+                  title: memo.approver3Title,
+                  email: memo.approver3Email ?? "",
+                  approvedAt: memo.approver3ApprovedAt?.toISOString() ?? null,
+                },
+              ]
+            : []),
+        ];
+
   return {
     id: memo.id.toString(),
     sequenceNumber: memo.sequenceNumber,
@@ -161,7 +221,9 @@ export function serializeMemo(
     kategoriBiaya: memo.kategoriBiaya,
     totalBiaya: memo.totalBiaya.toString(),
     isiTujuan: memo.isiTujuan,
+    closingText: memo.closingText ?? null,
     status: memo.status,
+    currentApprovalStep: memo.currentApprovalStep ?? 0,
     revisionCount: memo.revisionCount,
     lastRevisionNote: memo.lastRevisionNote,
     lastRevisionBy: memo.lastRevisionBy,
@@ -174,6 +236,7 @@ export function serializeMemo(
     approver3Title: memo.approver3Title,
     approver3Email: memo.approver3Email,
     approver3ApprovedAt: memo.approver3ApprovedAt?.toISOString() ?? null,
+    approvers: serializedApprovers,
     createdByName: memo.createdByName,
     createdAt: memo.createdAt.toISOString(),
     updatedAt: memo.updatedAt.toISOString(),

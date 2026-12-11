@@ -10,5 +10,7 @@ export async function GET() {
 
   const data = await getTopNotificationsCached();
 
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }

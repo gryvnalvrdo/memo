@@ -30,36 +30,28 @@ export async function GET() {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const limit = checkRateLimit(
-    `settings-update:${user.id.toString()}`,
-    20,
-    60 * 1000
-  );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Terlalu banyak perubahan pengaturan. Coba lagi dalam ${limit.retryAfterSec} detik.`,
-      },
-      { status: 429 }
-    );
-  }
-
   const [settings, lastNumber] = await Promise.all([
     getAppSettingsCached(),
     getMemoCounterCached(),
   ]);
 
-  return NextResponse.json({
-    settings,
-    nextSequenceNumber: lastNumber + 1,
-    smtpConfigured: isSmtpConfigured(),
-    gmailUser: process.env.GMAIL_USER?.trim() || "",
-    profile: {
-      name: user.name,
-      email: user.email,
-      role: user.role,
+  return NextResponse.json(
+    {
+      settings,
+      nextSequenceNumber: lastNumber + 1,
+      smtpConfigured: isSmtpConfigured(),
+      gmailUser:
+        user.role === "ADMIN" ? process.env.GMAIL_USER?.trim() || "" : "",
+      profile: {
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
     },
-  });
+    {
+      headers: { "Cache-Control": "private, no-store" },
+    }
+  );
 }
 
 export async function PATCH(request: NextRequest) {

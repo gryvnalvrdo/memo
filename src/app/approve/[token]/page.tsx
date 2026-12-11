@@ -1,8 +1,8 @@
-import { MemoStatus } from "@prisma/client";
 import { AlertCircle, CheckCircle2, Clock } from "lucide-react";
 import { ApprovalActionClient } from "@/components/ApprovalActionClient";
-import { getTotalApprovalSteps } from "@/lib/constants";
+import { getPendingStepFromMemo, isPendingApprovalStatus } from "@/lib/constants";
 import { getAppSettingsCached } from "@/lib/master-data";
+import { resolveApproversFromMemo } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
@@ -65,6 +65,9 @@ export default async function ApproveTokenPage({
       include: {
         memo: {
           include: {
+            approvers: {
+              orderBy: { step: "asc" },
+            },
             attachments: {
               select: {
                 id: true,
@@ -112,20 +115,11 @@ export default async function ApproveTokenPage({
     );
   }
 
-  const expectedStatus =
-    tokenRow.step === 1
-      ? MemoStatus.PENDING_APPROVAL_1
-      : tokenRow.step === 2
-        ? MemoStatus.PENDING_APPROVAL_2
-        : tokenRow.step === 3
-          ? MemoStatus.PENDING_APPROVAL_3
-          : null;
+  const isValidPending =
+    isPendingApprovalStatus(tokenRow.memo.status) &&
+    getPendingStepFromMemo(tokenRow.memo) === tokenRow.step;
 
-  if (
-    !expectedStatus ||
-    tokenRow.revokedAt ||
-    tokenRow.memo.status !== expectedStatus
-  ) {
+  if (tokenRow.revokedAt || !isValidPending) {
     return (
       <TokenStateMessage
         icon="expired"
@@ -140,7 +134,7 @@ export default async function ApproveTokenPage({
       token={token}
       companyName={settings.companyName}
       step={tokenRow.step}
-      totalSteps={getTotalApprovalSteps(tokenRow.memo)}
+      totalSteps={resolveApproversFromMemo(tokenRow.memo).length}
       approverTitle={tokenRow.approverTitle}
       memo={serializeMemo(tokenRow.memo)}
       initialIntent={resolvedSearch.intent}

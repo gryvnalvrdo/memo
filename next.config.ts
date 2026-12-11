@@ -9,14 +9,15 @@ const cspDirectives = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
+  "frame-src 'self' blob:",
+  "frame-ancestors 'self'",
+  "object-src 'self' blob:",
   "base-uri 'self'",
   "form-action 'self'",
 ];
 
 const commonSecurityHeaders = [
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {

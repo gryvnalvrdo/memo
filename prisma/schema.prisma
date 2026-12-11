@@ -18,6 +18,7 @@ enum MemoStatus {
   PENDING_APPROVAL_1
   PENDING_APPROVAL_2
   PENDING_APPROVAL_3
+  PENDING_APPROVAL
   REVISION_REQUESTED
   APPROVED
   REJECTED
@@ -39,6 +40,7 @@ enum LogAction {
 enum NotificationType {
   APPROVED_STEP_1
   APPROVED_STEP_2
+  APPROVED_STEP
   APPROVED_FINAL
   REVISION_REQUESTED
   REJECTED
@@ -167,7 +169,9 @@ model Memo {
   kategoriBiaya       String
   totalBiaya          Decimal    @db.Decimal(14, 2)
   isiTujuan           String
+  closingText         String?
   status              MemoStatus @default(DRAFT)
+  currentApprovalStep Int        @default(0)
   revisionCount       Int        @default(0)
   lastRevisionNote    String?
   lastRevisionBy      String?
@@ -186,6 +190,7 @@ model Memo {
   updatedAt           DateTime   @updatedAt @db.Timestamptz(6)
 
   createdBy     User             @relation(fields: [createdById], references: [id])
+  approvers     MemoApprover[]
   attachments   MemoAttachment[]
   tokens        ApprovalToken[]
   logs          ApprovalLog[]
@@ -273,4 +278,19 @@ model AuditLog {
 
   @@index([createdAt(sort: Desc)])
   @@index([category, createdAt(sort: Desc)])
+}
+
+model MemoApprover {
+  id         BigInt    @id @default(autoincrement())
+  memoId     BigInt
+  step       Int
+  title      String
+  email      String
+  approvedAt DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+
+  @@unique([memoId, step])
+  @@index([memoId, step])
 }

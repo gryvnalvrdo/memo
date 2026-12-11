@@ -21,6 +21,9 @@ export default async function MemoDetailPage({
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,
@@ -51,7 +54,7 @@ export default async function MemoDetailPage({
     <MemoDetailClient
       initialMemo={serializeMemo(memo)}
       companyName={settings.companyName}
-      closingText={settings.closingText}
+      closingText={memo.closingText || settings.closingText}
       initialDevLink={safeDevLink}
     />
   );

@@ -24,6 +24,9 @@ export default async function EditMemoPage({
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,
@@ -52,6 +55,7 @@ export default async function EditMemoPage({
   return (
     <MemoForm
       mode="edit"
+      userRole={user?.role ?? "HRD"}
       nextSequenceNumber={memo.sequenceNumber}
       memoPrefix={settings.memoPrefix}
       defaultDivision={settings.defaultDivision}

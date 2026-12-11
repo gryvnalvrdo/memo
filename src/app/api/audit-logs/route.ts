@@ -32,7 +32,9 @@ export async function GET(request: NextRequest) {
 
   if ((category === "ALL" || !VALID_CATEGORIES.has(category)) && !search) {
     const bundle = await getRecentAuditLogsCached();
-    return NextResponse.json(bundle);
+    return NextResponse.json(bundle, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   const where: Prisma.AuditLogWhereInput = {};
@@ -60,8 +62,13 @@ export async function GET(request: NextRequest) {
     getRecentAuditLogsCached(),
   ]);
 
-  return NextResponse.json({
-    logs: rows.map(serializeAuditLogRow),
-    counts: bundle.counts,
-  });
+  return NextResponse.json(
+    {
+      logs: rows.map(serializeAuditLogRow),
+      counts: bundle.counts,
+    },
+    {
+      headers: { "Cache-Control": "private, no-store" },
+    }
+  );
 }

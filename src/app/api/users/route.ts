@@ -23,7 +23,10 @@ export async function GET() {
   }
 
   const users = await getUsersListCached();
-  return NextResponse.json({ users });
+  return NextResponse.json(
+    { users },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function POST(request: NextRequest) {

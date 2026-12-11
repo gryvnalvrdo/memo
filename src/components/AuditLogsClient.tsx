@@ -173,16 +173,18 @@ export function AuditLogsClient({
       </div>
 
       <div className="rounded-lg border border-[#e5e5e0] bg-white">
-        <div className="flex flex-col gap-3 border-b border-[#e5e5e0] p-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+        <div className="border-b border-[#efefec] p-3 sm:px-5">
           <SegmentedTabs
             items={tabItems}
             value={category}
             onChange={setCategory}
             ariaLabel="Kategori log aktivitas"
-            className="w-full lg:w-auto"
+            className="w-full"
           />
+        </div>
 
-          <div className="relative">
+        <div className="flex flex-col gap-2 border-b border-[#e5e5e0] bg-[#fafaf8]/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="relative w-full sm:w-80">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#787d85]"
@@ -193,18 +195,21 @@ export function AuditLogsClient({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari pelaku, nomor memo, atau aktivitas…"
               aria-label="Cari log aktivitas"
-              className="w-full rounded-lg border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none sm:w-64"
+              className="w-full rounded-lg border border-[#d6d6d0] bg-white py-1.5 pl-8 pr-3 text-xs text-[#141517] placeholder:text-[#787d85] focus:border-[#18191c] focus:outline-none"
             />
           </div>
+          <span className="text-xs text-[#787d85] tabular-nums">
+            Menampilkan {logs.length} catatan aktivitas
+          </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
             <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
               <tr>
-                <th className="px-5 py-3 whitespace-nowrap">Waktu (WITA)</th>
-                <th className="px-4 py-3 whitespace-nowrap">Kategori</th>
-                <th className="px-4 py-3 whitespace-nowrap">Pelaku</th>
+                <th className="w-40 px-5 py-3 whitespace-nowrap">Waktu (WITA)</th>
+                <th className="w-32 px-4 py-3 whitespace-nowrap">Kategori</th>
+                <th className="w-52 px-4 py-3 whitespace-nowrap">Pelaku</th>
                 <th className="pl-4 pr-5 py-3">Aktivitas & Ringkasan</th>
               </tr>
             </thead>
@@ -234,6 +239,10 @@ export function AuditLogsClient({
                     row.action === "APPROVAL_REJECTED" ||
                     row.action === "MEMO_DELETED" ||
                     row.action === "MASTER_DELETED";
+                  const isApproved = row.action === "APPROVAL_APPROVED";
+                  const isRevision =
+                    row.action === "APPROVAL_REVISION" ||
+                    row.action === "MEMO_WITHDRAWN";
                   return (
                     <tr key={row.id} className="hover:bg-[#fafaf8]">
                       <td className="px-5 py-3.5 align-top text-xs text-[#575b61] whitespace-nowrap tabular-nums">
@@ -259,7 +268,11 @@ export function AuditLogsClient({
                           className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                             isWarn
                               ? "bg-[#fdf0f0] text-[#8f2d2d]"
-                              : "bg-[#f1f1ed] text-[#141517]"
+                              : isApproved
+                                ? "bg-[#edf7f2] text-[#17573e]"
+                                : isRevision
+                                  ? "bg-[#fdf6ea] text-[#8f5109]"
+                                  : "bg-[#f1f1ed] text-[#141517]"
                           }`}
                         >
                           {ACTION_LABELS[row.action] ?? row.action}

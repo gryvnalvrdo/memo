@@ -19,5 +19,7 @@ export async function GET(request: NextRequest) {
     ? await getActiveMasterDataCached()
     : await getMasterDataCached();
 
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }

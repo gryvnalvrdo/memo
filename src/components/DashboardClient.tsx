@@ -163,7 +163,7 @@ export function DashboardClient({
     },
     {
       key: "PENDING_APPROVAL_3",
-      label: "Menunggu Atasan 3",
+      label: "Menunggu Atasan 3+",
       count: counts.pending3,
       accentText: "text-[#141517]",
     },
@@ -356,7 +356,10 @@ export function DashboardClient({
                         {formatRupiah(memo.totalBiaya)}
                       </td>
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                        <StatusBadge status={memo.status} />
+                        <StatusBadge
+                          status={memo.status}
+                          currentStep={memo.currentApprovalStep}
+                        />
                       </td>
                       <td className="px-5 py-3.5 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">

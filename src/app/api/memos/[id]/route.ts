@@ -28,20 +28,6 @@ export async function GET(
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const limit = checkRateLimit(
-    `memo-update:${user.id.toString()}`,
-    30,
-    60 * 1000
-  );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
-      },
-      { status: 429 }
-    );
-  }
-
   const { id } = await context.params;
   const memoId = parseBigIntId(id);
   if (!memoId) {
@@ -52,6 +38,9 @@ export async function GET(
     prisma.memo.findUnique({
       where: { id: memoId },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,
@@ -74,10 +63,15 @@ export async function GET(
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
 
-  return NextResponse.json({
-    memo: serializeMemo(memo),
-    settings,
-  });
+  return NextResponse.json(
+    {
+      memo: serializeMemo(memo),
+      settings,
+    },
+    {
+      headers: { "Cache-Control": "private, no-store" },
+    }
+  );
 }
 
 export async function PATCH(
@@ -94,20 +88,6 @@ export async function PATCH(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
-  }
-
-  const limit = checkRateLimit(
-    `memo-update:${user.id.toString()}`,
-    30,
-    60 * 1000
-  );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
-      },
-      { status: 429 }
-    );
   }
 
   const { id } = await context.params;
@@ -149,7 +129,7 @@ export async function PATCH(
     return NextResponse.json({ error: parsedResult.error }, { status: 400 });
   }
 
-  const { data, attachments, removeAttachment, removeAttachmentIds } =
+  const { data, approvers, attachments, removeAttachment, removeAttachmentIds } =
     parsedResult.payload;
 
   const settings = await getAppSettingsCached();
@@ -163,6 +143,9 @@ export async function PATCH(
   );
   const suratDitujukan = formatSuratParty(data.ditujukanUnit, data.ditujukanScope);
   const suratDari = formatSuratParty(data.dariUnit, data.dariScope);
+  const firstApprover = approvers[0];
+  const secondApprover = approvers[1];
+  const thirdApprover = approvers[2];
 
   let updated;
   try {
@@ -197,50 +180,65 @@ export async function PATCH(
         });
       }
 
+      await tx.memoApprover.deleteMany({ where: { memoId } });
+      await tx.memoApprover.createMany({
+        data: approvers.map((a) => ({
+          memoId,
+          step: a.step,
+          title: a.title,
+          email: a.email,
+        })),
+      });
+
       return tx.memo.update({
-      where: { id: memoId },
-      data: {
-        nomorSurat,
-        divisi: data.divisi.trim().toUpperCase(),
-        cluster: data.cluster,
-        tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
-        bulanSurat: data.bulanSurat,
-        tahunSurat: data.tahunSurat,
-        ditujukanUnit: data.ditujukanUnit.trim(),
-        ditujukanScope: data.ditujukanScope,
-        suratDitujukan,
-        dariUnit: data.dariUnit.trim(),
-        dariScope: data.dariScope,
-        suratDari,
-        perihalSurat: data.perihalSurat,
-        pengantar: data.pengantar,
-        kategoriBiaya: data.kategoriBiaya,
-        totalBiaya: buildDecimal(data.totalBiaya),
-        isiTujuan: data.isiTujuan,
-        createdByName: data.createdByName || existing.createdByName,
-        approver1Title: data.approver1Title,
-        approver1Email: data.approver1Email,
-        approver2Title: data.approver2Title,
-        approver2Email: data.approver2Email,
-        approver3Title: data.approver3Title || null,
-        approver3Email: data.approver3Email || null,
-      },
-      include: {
-        attachments: {
-          select: {
-            id: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            createdAt: true,
+        where: { id: memoId },
+        data: {
+          nomorSurat,
+          divisi: data.divisi.trim().toUpperCase(),
+          cluster: data.cluster,
+          tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
+          bulanSurat: data.bulanSurat,
+          tahunSurat: data.tahunSurat,
+          ditujukanUnit: data.ditujukanUnit.trim(),
+          ditujukanScope: data.ditujukanScope,
+          suratDitujukan,
+          dariUnit: data.dariUnit.trim(),
+          dariScope: data.dariScope,
+          suratDari,
+          perihalSurat: data.perihalSurat,
+          pengantar: data.pengantar,
+          kategoriBiaya: data.kategoriBiaya,
+          totalBiaya: buildDecimal(data.totalBiaya),
+          isiTujuan: data.isiTujuan,
+          closingText:
+            data.closingText || existing.closingText || settings.closingText,
+          createdByName: data.createdByName || existing.createdByName,
+          approver1Title: firstApprover.title,
+          approver1Email: firstApprover.email,
+          approver2Title: secondApprover?.title ?? "",
+          approver2Email: secondApprover?.email ?? "",
+          approver3Title: thirdApprover?.title || null,
+          approver3Email: thirdApprover?.email || null,
+        },
+        include: {
+          approvers: {
+            orderBy: { step: "asc" },
           },
-          orderBy: { createdAt: "asc" },
+          attachments: {
+            select: {
+              id: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+          logs: {
+            orderBy: { createdAt: "asc" },
+          },
         },
-        logs: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
-    });
+      });
     });
   } catch (err) {
     if (err instanceof Error && err.message === "TOO_MANY_ATTACHMENTS") {
@@ -283,20 +281,6 @@ export async function DELETE(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
-  }
-
-  const limit = checkRateLimit(
-    `memo-update:${user.id.toString()}`,
-    30,
-    60 * 1000
-  );
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
-      },
-      { status: 429 }
-    );
   }
 
   const { id } = await context.params;

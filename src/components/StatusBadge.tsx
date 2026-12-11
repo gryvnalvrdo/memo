@@ -24,6 +24,11 @@ const STATUS_STYLE_MAP: Record<
     dotClass: "bg-[#141517]",
     pillClass: "bg-[#e7e7e2] text-[#141517] border-[#ccccc4]",
   },
+  PENDING_APPROVAL: {
+    label: "Menunggu Persetujuan",
+    dotClass: "bg-[#141517]",
+    pillClass: "bg-[#e7e7e2] text-[#141517] border-[#ccccc4]",
+  },
   REVISION_REQUESTED: {
     label: "Perlu Revisi",
     dotClass: "bg-[#b4690e]",
@@ -41,23 +46,34 @@ const STATUS_STYLE_MAP: Record<
   },
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  const meta =
+export function StatusBadge({
+  status,
+  currentStep,
+}: {
+  status: string;
+  currentStep?: number;
+}) {
+  const baseMeta =
     STATUS_STYLE_MAP[status as MemoStatusValue] ?? {
       label: status,
       dotClass: "bg-[#787d85]",
       pillClass: "bg-[#f1f1ed] text-[#575b61] border-[#e2e2dc]",
     };
 
+  const label =
+    status === "PENDING_APPROVAL" && currentStep && currentStep >= 1
+      ? `Menunggu Atasan ${currentStep}`
+      : baseMeta.label;
+
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${meta.pillClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${baseMeta.pillClass}`}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full shrink-0 ${meta.dotClass}`}
+        className={`h-1.5 w-1.5 rounded-full shrink-0 ${baseMeta.dotClass}`}
       />
-      <span>{meta.label}</span>
+      <span>{label}</span>
     </span>
   );
 }

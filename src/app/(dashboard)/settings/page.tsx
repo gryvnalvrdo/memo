@@ -30,7 +30,9 @@ export default async function SettingsPage() {
       initialUsers={users}
       nextSequenceNumber={lastNumber + 1}
       smtpConfigured={isSmtpConfigured()}
-      gmailUser={process.env.GMAIL_USER?.trim() || ""}
+      gmailUser={
+        user.role === "ADMIN" ? process.env.GMAIL_USER?.trim() || "" : ""
+      }
     />
   );
 }

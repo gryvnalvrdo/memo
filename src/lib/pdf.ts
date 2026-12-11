@@ -24,6 +24,11 @@ export interface PdfMemoInput {
   approver2ApprovedAt: Date | string | null;
   approver3Title?: string | null;
   approver3ApprovedAt?: Date | string | null;
+  approvers?: Array<{
+    step: number;
+    title: string;
+    approvedAt: Date | string | null;
+  }>;
   attachments: Array<{ fileName: string }>;
 }
 
@@ -35,7 +40,7 @@ export interface PdfSettingsInput {
 const PAGE_WIDTH = 595.28; // A4 portrait
 const PAGE_HEIGHT = 841.89;
 const MARGIN_X = 50;
-const MARGIN_TOP = 50;
+const MARGIN_TOP = 64;
 const MARGIN_BOTTOM = 58;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
@@ -134,12 +139,12 @@ export async function generateMemoPdf(
     }
   };
 
-  // Top dark accent bar
+  // Top dark accent bar with generous breathing room above the letterhead
   page.drawRectangle({
     x: MARGIN_X,
-    y: PAGE_HEIGHT - MARGIN_TOP + 12,
+    y: PAGE_HEIGHT - 36,
     width: CONTENT_WIDTH,
-    height: 2.5,
+    height: 3,
     color: ruleDark,
   });
 
@@ -159,12 +164,12 @@ export async function generateMemoPdf(
   };
 
   // Letterhead
-  drawCenteredLine(resolvedCompany, 15, fontBold, ink, 5);
-  drawCenteredLine("MEMO INTERNAL", 10.5, fontBold, muted, 5);
-  drawCenteredLine(memo.nomorSurat, 11.5, fontBold, ink, 10);
+  drawCenteredLine(resolvedCompany, 15.5, fontBold, ink, 6);
+  drawCenteredLine("MEMO INTERNAL", 9.5, fontBold, muted, 7);
+  drawCenteredLine(memo.nomorSurat, 11, fontBold, ink, 14);
 
   // Double divider rule
-  ensureSpace(16);
+  ensureSpace(18);
   page.drawLine({
     start: { x: MARGIN_X, y: cursorY },
     end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY },
@@ -172,16 +177,48 @@ export async function generateMemoPdf(
     color: ruleDark,
   });
   page.drawLine({
-    start: { x: MARGIN_X, y: cursorY - 2.5 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY - 2.5 },
+    start: { x: MARGIN_X, y: cursorY - 3 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY - 3 },
     thickness: 0.5,
     color: ruleLight,
   });
-  cursorY -= 16;
+  cursorY -= 18;
 
-  // Shaded Approval Card
-  const hasStep3 = Boolean(memo.approver3Title?.trim());
-  const approvalBoxHeight = hasStep3 ? 78 : 62;
+  // Shaded Approval Card (supports 1..N dynamic approval steps)
+  const approvalRows: Array<{
+    step: number;
+    title: string;
+    approvedAt: Date | string | null;
+  }> =
+    memo.approvers && memo.approvers.length > 0
+      ? [...memo.approvers].sort((a, b) => a.step - b.step)
+      : [
+          {
+            step: 1,
+            title: memo.approver1Title,
+            approvedAt: memo.approver1ApprovedAt,
+          },
+          ...(memo.approver2Title.trim()
+            ? [
+                {
+                  step: 2,
+                  title: memo.approver2Title,
+                  approvedAt: memo.approver2ApprovedAt,
+                },
+              ]
+            : []),
+          ...(memo.approver3Title?.trim()
+            ? [
+                {
+                  step: 3,
+                  title: memo.approver3Title,
+                  approvedAt: memo.approver3ApprovedAt ?? null,
+                },
+              ]
+            : []),
+        ];
+
+  const approvalBoxHeight = 28 + approvalRows.length * 16;
   ensureSpace(approvalBoxHeight + 14);
   const boxBottomY = cursorY - approvalBoxHeight + 10;
   page.drawRectangle({
@@ -194,7 +231,7 @@ export async function generateMemoPdf(
     borderWidth: 0.75,
   });
 
-  let cardY = cursorY - 4;
+  let cardY = cursorY - 2;
   page.drawText("STATUS PERSETUJUAN", {
     x: MARGIN_X + 12,
     y: cardY,
@@ -202,7 +239,7 @@ export async function generateMemoPdf(
     font: fontBold,
     color: lightMuted,
   });
-  cardY -= 16;
+  cardY -= 18;
 
   const drawApprovalCardRow = (
     label: string,
@@ -251,14 +288,8 @@ export async function generateMemoPdf(
     cardY -= 16;
   };
 
-  drawApprovalCardRow("Approval 1", memo.approver1Title, memo.approver1ApprovedAt);
-  drawApprovalCardRow("Approval 2", memo.approver2Title, memo.approver2ApprovedAt);
-  if (hasStep3) {
-    drawApprovalCardRow(
-      "Approval 3",
-      memo.approver3Title ?? "-",
-      memo.approver3ApprovedAt ?? null
-    );
+  for (const row of approvalRows) {
+    drawApprovalCardRow(`Approval ${row.step}`, row.title, row.approvedAt);
   }
 
   cursorY = boxBottomY - 18;

@@ -38,7 +38,7 @@ interface AppShellProps {
 const BASE_NAV_ITEMS = [
   { href: "/", label: "Beranda", icon: Home, adminOnly: false },
   { href: "/memos/new", label: "Buat Memo", icon: FilePlus2, adminOnly: false },
-  { href: "/master-data", label: "Data Master", icon: Database, adminOnly: false },
+  { href: "/master-data", label: "Data Master", icon: Database, adminOnly: true },
   { href: "/audit-logs", label: "Log Aktivitas", icon: ClipboardList, adminOnly: true },
   { href: "/settings", label: "Pengaturan", icon: Settings, adminOnly: false },
 ];
@@ -182,7 +182,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f6f4] text-[#141517]">
+    <div className="min-h-screen bg-[#f6f6f4] text-[#141517] print:min-h-0 print:bg-white">
       <a
         href="#main-content"
         className="sr-only print:hidden focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
@@ -250,13 +250,18 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] ${
+                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c] ${
                   active
-                    ? "bg-[#efefec] font-medium text-[#141517]"
-                    : "text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517]"
+                    ? "border-[#e5e5e0] bg-[#f1f1ed] font-semibold text-[#141517] shadow-[0_1px_2px_rgba(20,21,23,0.04)]"
+                    : "border-transparent font-medium text-[#575b61] hover:bg-[#fafaf8] hover:text-[#141517]"
                 }`}
               >
-                <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <Icon
+                  aria-hidden="true"
+                  className={`h-4 w-4 shrink-0 ${
+                    active ? "text-[#141517]" : "text-[#787d85]"
+                  }`}
+                />
                 <span>{item.label}</span>
               </Link>
             );

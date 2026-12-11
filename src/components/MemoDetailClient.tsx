@@ -25,6 +25,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import {
   formatDateTimeWita,
   getClusterLabel,
+  isPendingApprovalStatus,
 } from "@/lib/constants";
 import type { SerializedMemo } from "@/lib/serializers";
 
@@ -65,16 +66,102 @@ export function MemoDetailClient({
   const [copied, setCopied] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawReason, setWithdrawReason] = useState("");
+  const [printingPdf, setPrintingPdf] = useState(false);
 
   const canEdit =
     memo.status === "DRAFT" || memo.status === "REVISION_REQUESTED";
   const canSubmit =
     memo.status === "DRAFT" || memo.status === "REVISION_REQUESTED";
-  const canRemind =
-    memo.status === "PENDING_APPROVAL_1" ||
-    memo.status === "PENDING_APPROVAL_2" ||
-    memo.status === "PENDING_APPROVAL_3";
+  const canRemind = isPendingApprovalStatus(memo.status);
   const canDelete = memo.status === "DRAFT";
+
+  const approversList =
+    memo.approvers && memo.approvers.length > 0
+      ? memo.approvers
+      : [
+          {
+            step: 1,
+            title: memo.approver1Title,
+            email: memo.approver1Email,
+            approvedAt: memo.approver1ApprovedAt,
+          },
+          ...(memo.approver2Title
+            ? [
+                {
+                  step: 2,
+                  title: memo.approver2Title,
+                  email: memo.approver2Email,
+                  approvedAt: memo.approver2ApprovedAt,
+                },
+              ]
+            : []),
+          ...(memo.approver3Title?.trim()
+            ? [
+                {
+                  step: 3,
+                  title: memo.approver3Title,
+                  email: memo.approver3Email ?? "",
+                  approvedAt: memo.approver3ApprovedAt,
+                },
+              ]
+            : []),
+        ];
+
+  async function handlePrintPdf() {
+    setPrintingPdf(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/memos/${memo.id}/pdf`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        throw new Error("PDF_FETCH_FAILED");
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.src = blobUrl;
+
+      const cleanup = () => {
+        setTimeout(() => {
+          URL.revokeObjectURL(blobUrl);
+          iframe.remove();
+        }, 60000);
+      };
+
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          cleanup();
+        } catch {
+          cleanup();
+          window.open(`/api/memos/${memo.id}/pdf`, "_blank", "noopener,noreferrer");
+        } finally {
+          setPrintingPdf(false);
+        }
+      };
+
+      iframe.onerror = () => {
+        URL.revokeObjectURL(blobUrl);
+        iframe.remove();
+        setPrintingPdf(false);
+        window.open(`/api/memos/${memo.id}/pdf`, "_blank", "noopener,noreferrer");
+      };
+
+      document.body.appendChild(iframe);
+    } catch {
+      setPrintingPdf(false);
+      window.open(`/api/memos/${memo.id}/pdf`, "_blank", "noopener,noreferrer");
+    }
+  }
 
   async function handleSubmitToApprover() {
     setBusyAction("submit");
@@ -217,11 +304,12 @@ export function MemoDetailClient({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+            disabled={printingPdf}
+            onClick={handlePrintPdf}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
           >
             <Printer aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
-            Cetak Langsung
+            {printingPdf ? "Menyiapkan cetak…" : "Cetak Langsung"}
           </button>
           <a
             href={`/api/memos/${memo.id}/pdf`}
@@ -440,6 +528,8 @@ export function MemoDetailClient({
             approver2ApprovedAt={memo.approver2ApprovedAt}
             approver3Title={memo.approver3Title}
             approver3ApprovedAt={memo.approver3ApprovedAt}
+            approvers={approversList}
+            currentApprovalStep={memo.currentApprovalStep}
             status={memo.status}
             attachments={memo.attachments}
           />
@@ -455,76 +545,44 @@ export function MemoDetailClient({
             </div>
 
             <div className="divide-y divide-[#efefec]">
-              <div className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#141517]">
-                    Tahap 1: {memo.approver1Title}
-                  </span>
-                  {memo.approver1ApprovedAt ? (
-                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
-                  ) : (
-                    <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
-                  )}
-                </div>
-                <div className="mt-1 text-xs text-[#575b61]">
-                  {memo.approver1Email || "Email belum diisi"}
-                </div>
-                <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
-                  {memo.approver1ApprovedAt
-                    ? `Disetujui ${formatDateTimeWita(memo.approver1ApprovedAt)} WITA`
-                    : memo.status === "PENDING_APPROVAL_1"
-                      ? "Menunggu respons Atasan 1"
-                      : "Belum disetujui"}
-                </div>
-              </div>
-
-              <div className="p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#141517]">
-                    Tahap 2: {memo.approver2Title}
-                  </span>
-                  {memo.approver2ApprovedAt ? (
-                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
-                  ) : (
-                    <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
-                  )}
-                </div>
-                <div className="mt-1 text-xs text-[#575b61]">
-                  {memo.approver2Email || "Email belum diisi"}
-                </div>
-                <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
-                  {memo.approver2ApprovedAt
-                    ? `Disetujui ${formatDateTimeWita(memo.approver2ApprovedAt)} WITA`
-                    : memo.status === "PENDING_APPROVAL_2"
-                      ? "Menunggu respons Atasan 2"
-                      : "Menunggu tahap sebelumnya"}
-                </div>
-              </div>
-
-              {memo.approver3Title?.trim() && (
-                <div className="p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#141517]">
-                      Tahap 3: {memo.approver3Title}
-                    </span>
-                    {memo.approver3ApprovedAt ? (
-                      <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
-                    ) : (
-                      <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
-                    )}
+              {approversList.map((app) => {
+                const isWaiting =
+                  canRemind &&
+                  (memo.currentApprovalStep === app.step ||
+                    memo.status === `PENDING_APPROVAL_${app.step}`);
+                return (
+                  <div key={app.step} className="p-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#141517]">
+                        Tahap {app.step}: {app.title}
+                      </span>
+                      {app.approvedAt ? (
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="h-4 w-4 text-[#1e6f50]"
+                        />
+                      ) : (
+                        <Clock
+                          aria-hidden="true"
+                          className="h-4 w-4 text-[#787d85]"
+                        />
+                      )}
+                    </div>
+                    <div className="mt-1 text-xs text-[#575b61]">
+                      {app.email || "Email belum diisi"}
+                    </div>
+                    <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
+                      {app.approvedAt
+                        ? `Disetujui ${formatDateTimeWita(app.approvedAt)} WITA`
+                        : isWaiting
+                          ? `Menunggu respons Atasan ${app.step}`
+                          : app.step === 1
+                            ? "Belum disetujui"
+                            : "Menunggu tahap sebelumnya"}
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs text-[#575b61]">
-                    {memo.approver3Email || "Email belum diisi"}
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
-                    {memo.approver3ApprovedAt
-                      ? `Disetujui ${formatDateTimeWita(memo.approver3ApprovedAt)} WITA`
-                      : memo.status === "PENDING_APPROVAL_3"
-                        ? "Menunggu respons Atasan 3"
-                        : "Menunggu tahap sebelumnya"}
-                  </div>
-                </div>
-              )}
+                );
+              })}
             </div>
           </div>
 

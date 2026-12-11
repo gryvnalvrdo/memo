@@ -4,7 +4,10 @@ import { z } from "zod";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
-import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
+import {
+  issueStepTokenAndDispatchEmail,
+  resolveApproversFromMemo,
+} from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, verifySameOrigin } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
@@ -28,7 +31,10 @@ export async function POST(
   }
   const memoId = BigInt(id);
 
-  const existing = await prisma.memo.findUnique({ where: { id: memoId } });
+  const existing = await prisma.memo.findUnique({
+    where: { id: memoId },
+    include: { approvers: { orderBy: { step: "asc" } } },
+  });
   if (!existing) {
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
@@ -43,32 +49,26 @@ export async function POST(
     );
   }
 
-  if (
-    !z.string().email().safeParse(existing.approver1Email).success ||
-    !z.string().email().safeParse(existing.approver2Email).success
-  ) {
+  const approversList = resolveApproversFromMemo(existing);
+  if (approversList.length === 0) {
     return NextResponse.json(
-      {
-        error:
-          "Email Atasan 1 dan Atasan 2 harus diisi dengan alamat email yang valid sebelum dikirim.",
-      },
+      { error: "Minimal 1 tahap persetujuan atasan wajib diisi." },
       { status: 400 }
     );
   }
 
-  if (
-    existing.approver3Title?.trim() &&
-    !z.string().email().safeParse(existing.approver3Email ?? "").success
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Email Atasan 3 harus diisi dengan alamat email yang valid sebelum dikirim.",
-      },
-      { status: 400 }
-    );
+  for (const app of approversList) {
+    if (!z.string().email().safeParse(app.email).success) {
+      return NextResponse.json(
+        {
+          error: `Email Atasan Tahap ${app.step} (${app.title}) harus diisi dengan alamat email yang valid sebelum dikirim.`,
+        },
+        { status: 400 }
+      );
+    }
   }
 
+  const firstApprover = approversList[0];
   const isResubmission = existing.status === MemoStatus.REVISION_REQUESTED;
   const clientIp = getClientIp(request);
 
@@ -80,16 +80,25 @@ export async function POST(
       data: { revokedAt: new Date() },
     });
 
+    await tx.memoApprover.updateMany({
+      where: { memoId },
+      data: { approvedAt: null },
+    });
+
     const memo = await tx.memo.update({
       where: { id: memoId },
       data: {
         status: MemoStatus.PENDING_APPROVAL_1,
+        currentApprovalStep: 1,
         approver1ApprovedAt: null,
         approver2ApprovedAt: null,
         approver3ApprovedAt: null,
         ...(isResubmission ? { revisionCount: { increment: 1 } } : {}),
       },
       include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
         attachments: {
           select: {
             id: true,
@@ -114,8 +123,8 @@ export async function POST(
         actorEmail: user.email,
         action: isResubmission ? LogAction.RESUBMITTED : LogAction.SUBMITTED,
         note: isResubmission
-          ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${existing.approver1Title}).`
-          : `Memo dikirim ke Atasan 1 (${existing.approver1Title}).`,
+          ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${firstApprover.title}).`
+          : `Memo dikirim ke Atasan 1 (${firstApprover.title}).`,
         ipAddress: clientIp,
       },
     });
@@ -133,15 +142,15 @@ export async function POST(
     actorEmail: user.email,
     actorRole: user.role,
     targetLabel: updatedMemo.nomorSurat,
-    summary: `${isResubmission ? "Mengajukan ulang" : "Mengirim"} memo ${updatedMemo.nomorSurat} ke Atasan 1 (${updatedMemo.approver1Title}).`,
+    summary: `${isResubmission ? "Mengajukan ulang" : "Mengirim"} memo ${updatedMemo.nomorSurat} ke Atasan 1 (${firstApprover.title}).`,
     ipAddress: clientIp,
   });
 
   const dispatchInfo = await issueStepTokenAndDispatchEmail({
     memoId,
     step: 1,
-    approverEmail: updatedMemo.approver1Email,
-    approverTitle: updatedMemo.approver1Title,
+    approverEmail: firstApprover.email,
+    approverTitle: firstApprover.title,
     companyName: settings.companyName,
     isResubmission,
   });
@@ -149,6 +158,9 @@ export async function POST(
   const refreshed = await prisma.memo.findUniqueOrThrow({
     where: { id: memoId },
     include: {
+      approvers: {
+        orderBy: { step: "asc" },
+      },
       attachments: {
         select: {
           id: true,

@@ -23,7 +23,9 @@ body {
   background-color: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-inter), "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   caret-color: var(--color-ink);
 }
 
@@ -76,12 +78,14 @@ select {
 
 @page {
   size: A4 portrait;
-  margin: 12mm 14mm;
+  margin: 12mm;
 }
 
 @media print {
   html,
   body {
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     color: #141517 !important;
     -webkit-print-color-adjust: exact;

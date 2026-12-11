@@ -6,7 +6,7 @@ import { prisma, withDbRetry } from "@/lib/prisma";
 import { getSessionSecretBytes } from "@/lib/security";
 
 export const SESSION_COOKIE_NAME = "memo_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days persistent session
 
 export interface SessionPayload {
   userId: string;
@@ -82,9 +82,9 @@ const getActiveUserByIdCached = unstable_cache(
         role: user.role,
         tokenVersion: user.tokenVersion,
       };
-    }),
+    }, 3),
   ["auth-user-v2"],
-  { revalidate: 60, tags: ["auth-users"] }
+  { revalidate: 300, tags: ["auth-users"] }
 );
 
 export function invalidateAuthUserCache() {
@@ -124,6 +124,7 @@ export async function setSessionCookie(token: string) {
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_MAX_AGE_SECONDS,
+    expires: new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000),
   });
 }
 
