@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -10,7 +10,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("expired") === "1"
+    ) {
+      setSessionExpired(true);
+    }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,6 +73,16 @@ export default function LoginPage() {
         </div>
 
         <div className="rounded-lg border border-[#e5e5e0] bg-white p-6 sm:p-7">
+          {sessionExpired && !error && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3.5 py-2.5 text-xs text-[#575b61]"
+            >
+              Sesi Anda telah berakhir atau diperbarui. Silakan masuk kembali.
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

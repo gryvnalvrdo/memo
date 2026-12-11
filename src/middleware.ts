@@ -15,15 +15,31 @@ async function hasValidSession(request: NextRequest): Promise<boolean> {
   if (!token || !secret) return false;
 
   try {
-    await jwtVerify(token, secret, { algorithms: ["HS256"] });
-    return true;
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    return (
+      typeof payload.sub === "string" &&
+      typeof payload.email === "string" &&
+      typeof payload.name === "string" &&
+      typeof payload.tv === "number" &&
+      (payload.role === "ADMIN" || payload.role === "HRD")
+    );
   } catch {
     return false;
   }
 }
 
+function clearCookieOnResponse(res: NextResponse) {
+  res.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
 
   if (
     pathname.startsWith("/api/") ||
@@ -34,18 +50,33 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const hasCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
   const authenticated = await hasValidSession(request);
 
   if (pathname === "/login") {
+    if (searchParams.get("expired") === "1") {
+      const res = NextResponse.next();
+      if (hasCookie) clearCookieOnResponse(res);
+      return res;
+    }
+
     if (authenticated) {
       return NextResponse.redirect(new URL("/", request.url));
     }
-    return NextResponse.next();
+
+    const res = NextResponse.next();
+    if (hasCookie) clearCookieOnResponse(res);
+    return res;
   }
 
   if (!authenticated) {
-    const loginUrl = new URL("/login", request.url);
-    return NextResponse.redirect(loginUrl);
+    const loginUrl = new URL(
+      hasCookie ? "/login?expired=1" : "/login",
+      request.url
+    );
+    const res = NextResponse.redirect(loginUrl);
+    if (hasCookie) clearCookieOnResponse(res);
+    return res;
   }
 
   return NextResponse.next();

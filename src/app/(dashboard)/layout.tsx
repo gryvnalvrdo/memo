@@ -10,7 +10,7 @@ export default async function DashboardLayout({
 }) {
   const user = await getSessionUser();
   if (!user) {
-    redirect("/login");
+    redirect("/login?expired=1");
   }
 
   const { notifications, unreadCount } = await getTopNotificationsCached();
