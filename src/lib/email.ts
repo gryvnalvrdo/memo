@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { getAppBaseUrl } from "@/lib/app-url";
 import {
   formatDateId,
   formatDateTimeWita,
@@ -48,12 +49,6 @@ function getGmailAppPassword(): string {
 
 export function isSmtpConfigured(): boolean {
   return Boolean(getGmailUser() && getGmailAppPassword());
-}
-
-function getAppBaseUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (!raw) return "http://localhost:3000";
-  return raw.replace(/\/+$/, "");
 }
 
 function createTransporter() {

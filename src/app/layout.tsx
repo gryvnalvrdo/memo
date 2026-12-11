@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { getAppBaseUrl } from "@/lib/app-url";
 import "./globals.css";
 
 const inter = localFont({
@@ -18,11 +19,8 @@ const inter = localFont({
   ],
 });
 
-const appUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://memo-gmm.vercel.app";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(appUrl),
+  metadataBase: new URL(getAppBaseUrl()),
   title: {
     default: "Memo GMM",
     template: "%s | Memo GMM",
