@@ -65,6 +65,16 @@ export const memoInputSchema = z.object({
     .trim()
     .min(5, "Isi/Tujuan minimal 5 karakter.")
     .max(4000),
+  createdByName: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .default("")
+    .refine(
+      (val) => val === "" || val.length >= 2,
+      "Nama pembuat memo minimal 2 karakter."
+    ),
   approver1Title: z
     .string()
     .trim()
@@ -91,6 +101,32 @@ export const memoInputSchema = z.object({
       (val) => val === "" || z.string().email().safeParse(val).success,
       "Format email Atasan 2 tidak valid."
     ),
+  approver3Title: z.string().trim().max(120).optional().default(""),
+  approver3Email: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .default("")
+    .refine(
+      (val) => val === "" || z.string().email().safeParse(val).success,
+      "Format email Atasan 3 tidak valid."
+    ),
+}).superRefine((data, ctx) => {
+  if (data.approver3Title.length > 0 && data.approver3Title.length < 2) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["approver3Title"],
+      message: "Jabatan Atasan 3 minimal 2 karakter.",
+    });
+  }
+  if (data.approver3Email.length > 0 && data.approver3Title.length === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["approver3Title"],
+      message: "Jabatan Atasan 3 wajib diisi jika email Atasan 3 diisi.",
+    });
+  }
 });
 
 export const approvalActionSchema = z
@@ -177,8 +213,8 @@ export const masterUnitSchema = z.object({
 });
 
 export const masterApproverSchema = z.object({
-  step: z.coerce.number().int().refine((v) => v === 1 || v === 2, {
-    message: "Tahap atasan harus 1 atau 2.",
+  step: z.coerce.number().int().refine((v) => v === 1 || v === 2 || v === 3, {
+    message: "Tahap atasan harus 1, 2, atau 3.",
   }),
   clusterName: z.string().trim().max(80).optional().default(""),
   title: z.string().trim().min(2, "Jabatan atasan minimal 2 karakter.").max(120),

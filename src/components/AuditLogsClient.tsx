@@ -205,16 +205,14 @@ export function AuditLogsClient({
                 <th className="px-5 py-3 whitespace-nowrap">Waktu (WITA)</th>
                 <th className="px-4 py-3 whitespace-nowrap">Kategori</th>
                 <th className="px-4 py-3 whitespace-nowrap">Pelaku</th>
-                <th className="px-4 py-3">Aktivitas & Ringkasan</th>
-                <th className="px-4 py-3 whitespace-nowrap">Target</th>
-                <th className="px-5 py-3 text-right whitespace-nowrap">IP</th>
+                <th className="pl-4 pr-5 py-3">Aktivitas & Ringkasan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#efefec] bg-white">
               {loading && logs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={4}
                     className="px-5 py-10 text-center text-xs text-[#787d85]"
                   >
                     Memuat log aktivitas…
@@ -223,7 +221,7 @@ export function AuditLogsClient({
               ) : logs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={4}
                     className="px-5 py-10 text-center text-xs text-[#787d85]"
                   >
                     Belum ada catatan aktivitas yang sesuai dengan filter saat ini.
@@ -256,7 +254,7 @@ export function AuditLogsClient({
                           </div>
                         )}
                       </td>
-                      <td className="max-w-md px-4 py-3.5 align-top">
+                      <td className="pl-4 pr-5 py-3.5 align-top">
                         <span
                           className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                             isWarn
@@ -269,12 +267,6 @@ export function AuditLogsClient({
                         <p className="mt-1 text-xs leading-relaxed text-[#575b61]">
                           {row.summary}
                         </p>
-                      </td>
-                      <td className="px-4 py-3.5 align-top text-xs font-medium text-[#141517] whitespace-nowrap">
-                        {row.targetLabel || "—"}
-                      </td>
-                      <td className="px-5 py-3.5 align-top text-right font-mono text-[11px] text-[#787d85] whitespace-nowrap">
-                        {row.ipAddress || "—"}
                       </td>
                     </tr>
                   );

@@ -44,7 +44,8 @@ export async function POST(
 
   if (
     memo.status !== MemoStatus.PENDING_APPROVAL_1 &&
-    memo.status !== MemoStatus.PENDING_APPROVAL_2
+    memo.status !== MemoStatus.PENDING_APPROVAL_2 &&
+    memo.status !== MemoStatus.PENDING_APPROVAL_3
   ) {
     return NextResponse.json(
       { error: "Pengingat hanya dapat dikirim saat memo menunggu persetujuan atasan." },
@@ -52,9 +53,31 @@ export async function POST(
     );
   }
 
-  const step: 1 | 2 = memo.status === MemoStatus.PENDING_APPROVAL_1 ? 1 : 2;
-  const approverEmail = step === 1 ? memo.approver1Email : memo.approver2Email;
-  const approverTitle = step === 1 ? memo.approver1Title : memo.approver2Title;
+  const step: 1 | 2 | 3 =
+    memo.status === MemoStatus.PENDING_APPROVAL_1
+      ? 1
+      : memo.status === MemoStatus.PENDING_APPROVAL_2
+        ? 2
+        : 3;
+  const approverEmail =
+    step === 1
+      ? memo.approver1Email
+      : step === 2
+        ? memo.approver2Email
+        : (memo.approver3Email ?? "");
+  const approverTitle =
+    step === 1
+      ? memo.approver1Title
+      : step === 2
+        ? memo.approver2Title
+        : (memo.approver3Title ?? "Atasan 3");
+
+  if (!approverEmail.trim()) {
+    return NextResponse.json(
+      { error: `Email Atasan ${step} belum diisi.` },
+      { status: 400 }
+    );
+  }
 
   const settings = await getAppSettingsCached();
 

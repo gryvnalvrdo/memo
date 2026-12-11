@@ -69,6 +69,8 @@ export async function GET(
       approver1ApprovedAt: memo.approver1ApprovedAt,
       approver2Title: memo.approver2Title,
       approver2ApprovedAt: memo.approver2ApprovedAt,
+      approver3Title: memo.approver3Title,
+      approver3ApprovedAt: memo.approver3ApprovedAt,
       attachments: memo.attachments,
     },
     {

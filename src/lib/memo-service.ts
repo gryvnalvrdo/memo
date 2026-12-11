@@ -1,4 +1,5 @@
 import { LogAction, Prisma } from "@prisma/client";
+import { getTotalApprovalSteps } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { isSmtpConfigured, sendApprovalRequestEmail, type EmailSendResult } from "@/lib/email";
 import {
@@ -70,10 +71,13 @@ export async function parseMemoFormData(
     kategoriBiaya: getString("kategoriBiaya"),
     totalBiaya: getString("totalBiaya"),
     isiTujuan: getString("isiTujuan"),
+    createdByName: getString("createdByName"),
     approver1Title: getString("approver1Title"),
     approver1Email: getString("approver1Email"),
     approver2Title: getString("approver2Title"),
     approver2Email: getString("approver2Email"),
+    approver3Title: getString("approver3Title"),
+    approver3Email: getString("approver3Email"),
   };
 
   const parsed = memoInputSchema.safeParse(rawFields);
@@ -96,6 +100,13 @@ export async function parseMemoFormData(
         ok: false,
         error:
           "Email Atasan 1 dan Atasan 2 wajib diisi sebelum mengirim memo untuk approval.",
+      };
+    }
+    if (parsed.data.approver3Title && !parsed.data.approver3Email) {
+      return {
+        ok: false,
+        error:
+          "Email Atasan 3 wajib diisi sebelum mengirim memo untuk approval.",
       };
     }
   }
@@ -142,7 +153,7 @@ export async function parseMemoFormData(
 
 export async function issueStepTokenAndDispatchEmail(params: {
   memoId: bigint;
-  step: 1 | 2;
+  step: 1 | 2 | 3;
   approverEmail: string;
   approverTitle: string;
   companyName: string;
@@ -185,10 +196,13 @@ export async function issueStepTokenAndDispatchEmail(params: {
     });
   });
 
+  const totalSteps = getTotalApprovalSteps(memo);
+
   const emailResult = await sendApprovalRequestEmail({
     to: params.approverEmail,
     approverTitle: params.approverTitle,
     step: params.step,
+    totalSteps,
     memo: {
       nomorSurat: memo.nomorSurat,
       divisi: memo.divisi,
@@ -204,6 +218,8 @@ export async function issueStepTokenAndDispatchEmail(params: {
       createdByName: memo.createdByName,
       approver1Title: memo.approver1Title,
       approver1ApprovedAt: memo.approver1ApprovedAt,
+      approver2Title: memo.approver2Title,
+      approver2ApprovedAt: memo.approver2ApprovedAt,
       attachmentNames: memo.attachments.map((a) => a.fileName),
     },
     rawToken,

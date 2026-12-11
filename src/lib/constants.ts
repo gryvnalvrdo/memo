@@ -36,6 +36,7 @@ export type MemoStatusValue =
   | "DRAFT"
   | "PENDING_APPROVAL_1"
   | "PENDING_APPROVAL_2"
+  | "PENDING_APPROVAL_3"
   | "REVISION_REQUESTED"
   | "APPROVED"
   | "REJECTED";
@@ -61,6 +62,12 @@ export const STATUS_META: Record<
     bgClass: "bg-[#ecece8]",
     textClass: "text-[#141517]",
     borderClass: "border-[#d4d4cc]",
+  },
+  PENDING_APPROVAL_3: {
+    label: "Menunggu Atasan 3",
+    bgClass: "bg-[#e7e7e2]",
+    textClass: "text-[#141517]",
+    borderClass: "border-[#ccccc4]",
   },
   REVISION_REQUESTED: {
     label: "Perlu Revisi",
@@ -163,4 +170,18 @@ export function formatDateTimeWita(dateInput: Date | string | null | undefined):
 
   const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute}`;
+}
+
+export function hasApprover3(memo: {
+  approver3Title?: string | null;
+  approver3Email?: string | null;
+}): boolean {
+  return Boolean(memo.approver3Title?.trim() || memo.approver3Email?.trim());
+}
+
+export function getTotalApprovalSteps(memo: {
+  approver3Title?: string | null;
+  approver3Email?: string | null;
+}): 2 | 3 {
+  return hasApprover3(memo) ? 3 : 2;
 }

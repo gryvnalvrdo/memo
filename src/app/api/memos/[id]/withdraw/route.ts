@@ -66,7 +66,8 @@ export async function POST(
 
   if (
     existing.status !== MemoStatus.PENDING_APPROVAL_1 &&
-    existing.status !== MemoStatus.PENDING_APPROVAL_2
+    existing.status !== MemoStatus.PENDING_APPROVAL_2 &&
+    existing.status !== MemoStatus.PENDING_APPROVAL_3
   ) {
     return NextResponse.json(
       {
@@ -108,6 +109,7 @@ export async function POST(
         status: MemoStatus.DRAFT,
         approver1ApprovedAt: null,
         approver2ApprovedAt: null,
+        approver3ApprovedAt: null,
       },
       include: {
         attachments: {

@@ -19,6 +19,11 @@ const STATUS_STYLE_MAP: Record<
     dotClass: "bg-[#18191c]",
     pillClass: "bg-[#ecece8] text-[#141517] border-[#d4d4cc]",
   },
+  PENDING_APPROVAL_3: {
+    label: "Menunggu Atasan 3",
+    dotClass: "bg-[#141517]",
+    pillClass: "bg-[#e7e7e2] text-[#141517] border-[#ccccc4]",
+  },
   REVISION_REQUESTED: {
     label: "Perlu Revisi",
     dotClass: "bg-[#b4690e]",

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, NotificationType } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
-import { sendApprover1FyiEmail } from "@/lib/email";
+import { getTotalApprovalSteps } from "@/lib/constants";
+import { sendPreviousApproverFyiEmail } from "@/lib/email";
 import {
   getAppSettingsCached,
   invalidateMemosCache,
@@ -17,6 +18,13 @@ import {
 } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
 import { approvalActionSchema } from "@/lib/validation";
+
+function expectedStatusForStep(step: number): MemoStatus | null {
+  if (step === 1) return MemoStatus.PENDING_APPROVAL_1;
+  if (step === 2) return MemoStatus.PENDING_APPROVAL_2;
+  if (step === 3) return MemoStatus.PENDING_APPROVAL_3;
+  return null;
+}
 
 export async function GET(
   request: NextRequest,
@@ -97,12 +105,9 @@ export async function GET(
     });
   }
 
-  const expectedStatus =
-    tokenRow.step === 1
-      ? MemoStatus.PENDING_APPROVAL_1
-      : MemoStatus.PENDING_APPROVAL_2;
+  const expectedStatus = expectedStatusForStep(tokenRow.step);
 
-  if (tokenRow.memo.status !== expectedStatus) {
+  if (!expectedStatus || tokenRow.memo.status !== expectedStatus) {
     return NextResponse.json({
       status: "REVOKED",
       companyName,
@@ -116,6 +121,7 @@ export async function GET(
     status: "VALID",
     companyName,
     step: tokenRow.step,
+    totalSteps: getTotalApprovalSteps(tokenRow.memo),
     approverTitle: tokenRow.approverTitle,
     memo: serializeMemo(tokenRow.memo),
   });
@@ -197,12 +203,9 @@ export async function POST(
       return { kind: "ERROR" as const, status: 410, error: "Tautan persetujuan ini sudah kedaluwarsa." };
     }
 
-    const expectedMemoStatus =
-      tokenRow.step === 1
-        ? MemoStatus.PENDING_APPROVAL_1
-        : MemoStatus.PENDING_APPROVAL_2;
+    const expectedMemoStatus = expectedStatusForStep(tokenRow.step);
 
-    if (tokenRow.memo.status !== expectedMemoStatus) {
+    if (!expectedMemoStatus || tokenRow.memo.status !== expectedMemoStatus) {
       return {
         kind: "ERROR" as const,
         status: 409,
@@ -229,20 +232,46 @@ export async function POST(
     }
 
     const memo = tokenRow.memo;
+    const totalSteps = getTotalApprovalSteps(memo);
 
     if (action === "APPROVE") {
-      const nextStatus =
-        tokenRow.step === 1
-          ? MemoStatus.PENDING_APPROVAL_2
-          : MemoStatus.APPROVED;
+      let nextStatus: MemoStatus;
+      let approvedAtData:
+        | { approver1ApprovedAt: Date }
+        | { approver2ApprovedAt: Date }
+        | { approver3ApprovedAt: Date };
+      let notifType: NotificationType;
+      let notifTitle: string;
+      let notifMessage: string;
+
+      if (tokenRow.step === 1) {
+        nextStatus = MemoStatus.PENDING_APPROVAL_2;
+        approvedAtData = { approver1ApprovedAt: now };
+        notifType = NotificationType.APPROVED_STEP_1;
+        notifTitle = `Disetujui Atasan 1: ${memo.nomorSurat}`;
+        notifMessage = `${tokenRow.approverTitle} menyetujui memo "${memo.perihalSurat}". Menunggu Atasan 2 (${memo.approver2Title}).`;
+      } else if (tokenRow.step === 2 && totalSteps === 3) {
+        nextStatus = MemoStatus.PENDING_APPROVAL_3;
+        approvedAtData = { approver2ApprovedAt: now };
+        notifType = NotificationType.APPROVED_STEP_2;
+        notifTitle = `Disetujui Atasan 2: ${memo.nomorSurat}`;
+        notifMessage = `${tokenRow.approverTitle} menyetujui memo "${memo.perihalSurat}". Menunggu Atasan 3 (${memo.approver3Title || "Atasan 3"}).`;
+      } else {
+        nextStatus = MemoStatus.APPROVED;
+        approvedAtData =
+          tokenRow.step === 2
+            ? { approver2ApprovedAt: now }
+            : { approver3ApprovedAt: now };
+        notifType = NotificationType.APPROVED_FINAL;
+        notifTitle = `Disetujui Penuh: ${memo.nomorSurat}`;
+        notifMessage = `${tokenRow.approverTitle} telah memberikan persetujuan final untuk memo "${memo.perihalSurat}". PDF siap dicetak.`;
+      }
 
       const updatedMemo = await tx.memo.update({
         where: { id: memo.id },
         data: {
           status: nextStatus,
-          ...(tokenRow.step === 1
-            ? { approver1ApprovedAt: now }
-            : { approver2ApprovedAt: now }),
+          ...approvedAtData,
         },
       });
 
@@ -261,24 +290,16 @@ export async function POST(
       await tx.notification.create({
         data: {
           memoId: memo.id,
-          type:
-            tokenRow.step === 1
-              ? NotificationType.APPROVED_STEP_1
-              : NotificationType.APPROVED_FINAL,
-          title:
-            tokenRow.step === 1
-              ? `Disetujui Atasan 1: ${memo.nomorSurat}`
-              : `Disetujui Penuh: ${memo.nomorSurat}`,
-          message:
-            tokenRow.step === 1
-              ? `${tokenRow.approverTitle} menyetujui memo "${memo.perihalSurat}". Menunggu Atasan 2 (${memo.approver2Title}).`
-              : `${tokenRow.approverTitle} telah memberikan persetujuan final untuk memo "${memo.perihalSurat}". PDF siap dicetak.`,
+          type: notifType,
+          title: notifTitle,
+          message: notifMessage,
         },
       });
 
       return {
         kind: "OK" as const,
         step: tokenRow.step,
+        totalSteps,
         action,
         memo: updatedMemo,
         attachments: memo.attachments,
@@ -325,6 +346,7 @@ export async function POST(
     return {
       kind: "OK" as const,
       step: tokenRow.step,
+      totalSteps,
       action,
       memo: updatedMemo,
       attachments: memo.attachments,
@@ -354,7 +376,9 @@ export async function POST(
     actorEmail:
       txResult.step === 1
         ? txResult.memo.approver1Email
-        : txResult.memo.approver2Email,
+        : txResult.step === 2
+          ? txResult.memo.approver2Email
+          : txResult.memo.approver3Email,
     actorRole: `ATASAN_${txResult.step}`,
     targetLabel: txResult.memo.nomorSurat,
     summary:
@@ -368,67 +392,106 @@ export async function POST(
 
   let nextStepDevUrl: string | undefined;
 
-  // Step 1 approved -> automatically issue Step 2 token & email Atasan 2
-  if (txResult.step === 1 && txResult.action === "APPROVE") {
-    const dispatchInfo = await issueStepTokenAndDispatchEmail({
-      memoId: txResult.memo.id,
-      step: 2,
-      approverEmail: txResult.memo.approver2Email,
-      approverTitle: txResult.memo.approver2Title,
-      companyName: settings.companyName,
-    });
-    nextStepDevUrl = dispatchInfo.devApprovalUrl;
+  if (txResult.action === "APPROVE") {
+    if (txResult.step === 1) {
+      const dispatchInfo = await issueStepTokenAndDispatchEmail({
+        memoId: txResult.memo.id,
+        step: 2,
+        approverEmail: txResult.memo.approver2Email,
+        approverTitle: txResult.memo.approver2Title,
+        companyName: settings.companyName,
+      });
+      nextStepDevUrl = dispatchInfo.devApprovalUrl;
+    } else if (txResult.step === 2 && txResult.totalSteps === 3) {
+      const dispatchInfo = await issueStepTokenAndDispatchEmail({
+        memoId: txResult.memo.id,
+        step: 3,
+        approverEmail: txResult.memo.approver3Email ?? "",
+        approverTitle: txResult.memo.approver3Title ?? "Atasan 3",
+        companyName: settings.companyName,
+      });
+      nextStepDevUrl = dispatchInfo.devApprovalUrl;
+    }
   }
 
-  // Step 2 revised or rejected -> send FYI email (no action buttons) to Atasan 1
+  // Step 2 or Step 3 revised/rejected -> send FYI email to previous approver(s)
   if (
-    txResult.step === 2 &&
+    txResult.step >= 2 &&
     (txResult.action === "REVISION" || txResult.action === "REJECT")
   ) {
-    const fyiResult = await sendApprover1FyiEmail({
-      to: txResult.memo.approver1Email,
-      approver1Title: txResult.memo.approver1Title,
-      approver2Title: txResult.memo.approver2Title,
-      action: txResult.action,
-      note: trimmedNote,
-      memo: {
-        nomorSurat: txResult.memo.nomorSurat,
-        divisi: txResult.memo.divisi,
-        cluster: txResult.memo.cluster,
-        tanggalSurat: txResult.memo.tanggalSurat,
-        suratDitujukan: txResult.memo.suratDitujukan,
-        suratDari: txResult.memo.suratDari,
-        perihalSurat: txResult.memo.perihalSurat,
-        pengantar: txResult.memo.pengantar,
-        kategoriBiaya: txResult.memo.kategoriBiaya,
-        totalBiaya: txResult.memo.totalBiaya.toString(),
-        isiTujuan: txResult.memo.isiTujuan,
-        createdByName: txResult.memo.createdByName,
-        approver1Title: txResult.memo.approver1Title,
-        approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
-        attachmentNames: txResult.attachments.map((a) => a.fileName),
+    const candidates: Array<{ step: number; email: string; title: string }> = [
+      {
+        step: 1,
+        email: txResult.memo.approver1Email.trim(),
+        title: txResult.memo.approver1Title,
       },
-      companyName: settings.companyName,
+    ];
+    if (txResult.step === 3) {
+      candidates.push({
+        step: 2,
+        email: txResult.memo.approver2Email.trim(),
+        title: txResult.memo.approver2Title,
+      });
+    }
+
+    const seenEmails = new Set<string>();
+    const recipients = candidates.filter((c) => {
+      if (!c.email) return false;
+      const lower = c.email.toLowerCase();
+      if (seenEmails.has(lower)) return false;
+      seenEmails.add(lower);
+      return true;
     });
 
-    await prisma.approvalLog.create({
-      data: {
-        memoId: txResult.memo.id,
-        step: 1,
-        actorName: "Sistem Email",
-        actorEmail: txResult.memo.approver1Email,
-        action: fyiResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
-        note: fyiResult.sent
-          ? `Email pemberitahuan terkirim ke Atasan 1 (${txResult.memo.approver1Email}) terkait keputusan Atasan 2.`
-          : `Email pemberitahuan ke Atasan 1 tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
-      },
-    });
+    for (const recipient of recipients) {
+      const fyiResult = await sendPreviousApproverFyiEmail({
+        to: recipient.email,
+        recipientTitle: recipient.title,
+        deciderTitle: txResult.approverTitle,
+        action: txResult.action,
+        note: trimmedNote,
+        memo: {
+          nomorSurat: txResult.memo.nomorSurat,
+          divisi: txResult.memo.divisi,
+          cluster: txResult.memo.cluster,
+          tanggalSurat: txResult.memo.tanggalSurat,
+          suratDitujukan: txResult.memo.suratDitujukan,
+          suratDari: txResult.memo.suratDari,
+          perihalSurat: txResult.memo.perihalSurat,
+          pengantar: txResult.memo.pengantar,
+          kategoriBiaya: txResult.memo.kategoriBiaya,
+          totalBiaya: txResult.memo.totalBiaya.toString(),
+          isiTujuan: txResult.memo.isiTujuan,
+          createdByName: txResult.memo.createdByName,
+          approver1Title: txResult.memo.approver1Title,
+          approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
+          approver2Title: txResult.memo.approver2Title,
+          approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
+          attachmentNames: txResult.attachments.map((a) => a.fileName),
+        },
+        companyName: settings.companyName,
+      });
+
+      await prisma.approvalLog.create({
+        data: {
+          memoId: txResult.memo.id,
+          step: recipient.step,
+          actorName: "Sistem Email",
+          actorEmail: recipient.email,
+          action: fyiResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
+          note: fyiResult.sent
+            ? `Email pemberitahuan terkirim ke Atasan ${recipient.step} (${recipient.email}) terkait keputusan Atasan ${txResult.step}.`
+            : `Email pemberitahuan ke Atasan ${recipient.step} tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
+        },
+      });
+    }
   }
 
   return NextResponse.json({
     ok: true,
     action: txResult.action,
     step: txResult.step,
+    totalSteps: txResult.totalSteps,
     memoStatus: txResult.memo.status,
     nomorSurat: txResult.memo.nomorSurat,
     ...(nextStepDevUrl ? { nextStepDevUrl } : {}),

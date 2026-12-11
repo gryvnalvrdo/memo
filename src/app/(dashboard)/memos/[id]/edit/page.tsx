@@ -63,6 +63,8 @@ export default async function EditMemoPage({
         approver1Email: settings.approver1Email,
         approver2Title: settings.approver2Title,
         approver2Email: settings.approver2Email,
+        approver3Title: "",
+        approver3Email: "",
       }}
       masterData={masterData}
       initialMemo={serializeMemo(memo)}

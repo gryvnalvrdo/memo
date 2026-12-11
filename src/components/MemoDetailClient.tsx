@@ -72,7 +72,8 @@ export function MemoDetailClient({
     memo.status === "DRAFT" || memo.status === "REVISION_REQUESTED";
   const canRemind =
     memo.status === "PENDING_APPROVAL_1" ||
-    memo.status === "PENDING_APPROVAL_2";
+    memo.status === "PENDING_APPROVAL_2" ||
+    memo.status === "PENDING_APPROVAL_3";
   const canDelete = memo.status === "DRAFT";
 
   async function handleSubmitToApprover() {
@@ -437,6 +438,8 @@ export function MemoDetailClient({
             approver1ApprovedAt={memo.approver1ApprovedAt}
             approver2Title={memo.approver2Title}
             approver2ApprovedAt={memo.approver2ApprovedAt}
+            approver3Title={memo.approver3Title}
+            approver3ApprovedAt={memo.approver3ApprovedAt}
             status={memo.status}
             attachments={memo.attachments}
           />
@@ -497,6 +500,31 @@ export function MemoDetailClient({
                       : "Menunggu tahap sebelumnya"}
                 </div>
               </div>
+
+              {memo.approver3Title?.trim() && (
+                <div className="p-5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#141517]">
+                      Tahap 3: {memo.approver3Title}
+                    </span>
+                    {memo.approver3ApprovedAt ? (
+                      <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[#1e6f50]" />
+                    ) : (
+                      <Clock aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs text-[#575b61]">
+                    {memo.approver3Email || "Email belum diisi"}
+                  </div>
+                  <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">
+                    {memo.approver3ApprovedAt
+                      ? `Disetujui ${formatDateTimeWita(memo.approver3ApprovedAt)} WITA`
+                      : memo.status === "PENDING_APPROVAL_3"
+                        ? "Menunggu respons Atasan 3"
+                        : "Menunggu tahap sebelumnya"}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

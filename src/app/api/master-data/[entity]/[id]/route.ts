@@ -116,13 +116,22 @@ export async function PATCH(
         }
       }
 
-      const updated = await prisma.masterCluster.update({
-        where: { id },
-        data: {
-          name: parsed.data.name,
-          isActive: parsed.data.isActive ?? existing.isActive,
-          sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.masterCluster.update({
+          where: { id },
+          data: {
+            name: parsed.data.name,
+            isActive: parsed.data.isActive ?? existing.isActive,
+            sortOrder: parsed.data.sortOrder ?? existing.sortOrder,
+          },
+        });
+        if (parsed.data.name !== existing.name) {
+          await tx.masterApprover.updateMany({
+            where: { clusterName: existing.name },
+            data: { clusterName: parsed.data.name },
+          });
+        }
+        return saved;
       });
       invalidateMasterDataCache();
       await recordAuditLog({

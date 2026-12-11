@@ -16,6 +16,7 @@ interface ApprovalActionClientProps {
   token: string;
   companyName: string;
   step: number;
+  totalSteps?: 2 | 3;
   approverTitle: string;
   memo: SerializedMemo;
   initialIntent?: string;
@@ -33,6 +34,7 @@ export function ApprovalActionClient({
   token,
   companyName,
   step,
+  totalSteps = 2,
   approverTitle,
   memo,
   initialIntent,
@@ -88,22 +90,22 @@ export function ApprovalActionClient({
       APPROVE: {
         title: "Memo Berhasil Disetujui",
         desc:
-          step === 1
-            ? "Keputusan Anda telah dicatat. Sistem otomatis mengirimkan permohonan persetujuan ke Atasan 2 dan memberi notifikasi di portal HRD."
+          step < totalSteps
+            ? `Keputusan Anda telah dicatat. Sistem otomatis mengirimkan permohonan persetujuan ke Atasan ${step + 1} dan memberi notifikasi di portal HRD.`
             : "Persetujuan akhir Anda telah dicatat. Status memo di portal HRD kini Disetujui dan PDF resmi siap dicetak.",
       },
       REVISION: {
         title: "Permintaan Revisi Terkirim",
         desc:
-          step === 2
-            ? "Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan 1."
+          step >= 2
+            ? `Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan ${step === 2 ? "1" : "1 dan 2"}.`
             : "Memo dikembalikan ke HRD melalui notifikasi portal beserta catatan revisi Anda.",
       },
       REJECT: {
         title: "Memo Ditolak",
         desc:
-          step === 2
-            ? "Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan 1."
+          step >= 2
+            ? `Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan ${step === 2 ? "1" : "1 dan 2"}.`
             : "Penolakan telah dicatat di portal HRD beserta alasan Anda.",
       },
     };
@@ -133,7 +135,7 @@ export function ApprovalActionClient({
           {doneResult.nextStepDevUrl && (
             <div className="mt-5 rounded-lg border border-[#dcdcd6] bg-[#fafaf8] p-3 text-left text-xs text-[#141517]">
               <div className="font-semibold">
-                Mode Pengujian Lokal: Tautan Atasan 2
+                Mode Pengujian Lokal: Tautan Atasan {step + 1}
               </div>
               <Link
                 href={doneResult.nextStepDevUrl}
@@ -160,7 +162,7 @@ export function ApprovalActionClient({
               </h1>
             </div>
             <span className="inline-flex items-center rounded-full border border-[#dcdcd6] bg-[#f4f4f1] px-3 py-1 text-xs font-medium text-[#141517]">
-              Tahap {step} dari 2: {approverTitle}
+              Tahap {step} dari {totalSteps}: {approverTitle}
             </span>
           </div>
         </header>

@@ -777,7 +777,7 @@ export function SettingsClient({
                   htmlFor="approver1Email"
                   className="mb-1.5 block text-xs font-medium text-[#575b61]"
                 >
-                  Email Gmail Bawaan Atasan 1
+                  Email Bawaan Atasan 1
                 </label>
                 <input
                   id="approver1Email"
@@ -812,7 +812,7 @@ export function SettingsClient({
                   htmlFor="approver2Email"
                   className="mb-1.5 block text-xs font-medium text-[#575b61]"
                 >
-                  Email Gmail Bawaan Atasan 2
+                  Email Bawaan Atasan 2
                 </label>
                 <input
                   id="approver2Email"

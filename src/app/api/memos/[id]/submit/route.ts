@@ -56,6 +56,19 @@ export async function POST(
     );
   }
 
+  if (
+    existing.approver3Title?.trim() &&
+    !z.string().email().safeParse(existing.approver3Email ?? "").success
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Email Atasan 3 harus diisi dengan alamat email yang valid sebelum dikirim.",
+      },
+      { status: 400 }
+    );
+  }
+
   const isResubmission = existing.status === MemoStatus.REVISION_REQUESTED;
   const clientIp = getClientIp(request);
 
@@ -73,6 +86,7 @@ export async function POST(
         status: MemoStatus.PENDING_APPROVAL_1,
         approver1ApprovedAt: null,
         approver2ApprovedAt: null,
+        approver3ApprovedAt: null,
         ...(isResubmission ? { revisionCount: { increment: 1 } } : {}),
       },
       include: {

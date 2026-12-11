@@ -252,9 +252,11 @@ export const getDashboardSnapshotCached = unstable_cache(
       const revision = countMap.get(MemoStatus.REVISION_REQUESTED) ?? 0;
       const pending1 = countMap.get(MemoStatus.PENDING_APPROVAL_1) ?? 0;
       const pending2 = countMap.get(MemoStatus.PENDING_APPROVAL_2) ?? 0;
+      const pending3 = countMap.get(MemoStatus.PENDING_APPROVAL_3) ?? 0;
       const approved = countMap.get(MemoStatus.APPROVED) ?? 0;
       const rejected = countMap.get(MemoStatus.REJECTED) ?? 0;
-      const total = draft + revision + pending1 + pending2 + approved + rejected;
+      const total =
+        draft + revision + pending1 + pending2 + pending3 + approved + rejected;
 
       return {
         initialMemos: sorted.map(serializeMemoRow),
@@ -265,6 +267,7 @@ export const getDashboardSnapshotCached = unstable_cache(
           draft,
           pending1,
           pending2,
+          pending3,
           approved,
           rejected,
         },

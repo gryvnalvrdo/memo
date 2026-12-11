@@ -28,6 +28,8 @@ export interface EmailMemoSummary {
   createdByName: string;
   approver1Title: string;
   approver1ApprovedAt?: Date | string | null;
+  approver2Title?: string;
+  approver2ApprovedAt?: Date | string | null;
   attachmentNames?: string[];
 }
 
@@ -100,7 +102,8 @@ function buildMemoRowsHtml(memo: EmailMemoSummary): string {
 export async function sendApprovalRequestEmail(params: {
   to: string;
   approverTitle: string;
-  step: 1 | 2;
+  step: 1 | 2 | 3;
+  totalSteps?: 2 | 3;
   memo: EmailMemoSummary;
   rawToken: string;
   companyName: string;
@@ -133,18 +136,35 @@ export async function sendApprovalRequestEmail(params: {
 
   const subject = `${prefixTag}Persetujuan Memo Internal (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`;
 
-  const step1InfoHtml =
-    params.step === 2 && params.memo.approver1ApprovedAt
-      ? `<div style="margin:0 0 16px 0;padding:10px 14px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;color:#065f46;font-size:13px;">
-           <strong>Status Tahap 1:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver1Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver1ApprovedAt))} WITA.
+  const totalSteps = params.totalSteps ?? 2;
+  const approvedNotes: string[] = [];
+  if (params.step >= 2 && params.memo.approver1ApprovedAt) {
+    approvedNotes.push(
+      `<strong>Status Tahap 1:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver1Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver1ApprovedAt))} WITA.`
+    );
+  }
+  if (
+    params.step === 3 &&
+    params.memo.approver2ApprovedAt &&
+    params.memo.approver2Title
+  ) {
+    approvedNotes.push(
+      `<strong>Status Tahap 2:</strong> Telah disetujui oleh <strong>${escapeHtml(params.memo.approver2Title)}</strong> pada ${escapeHtml(formatDateTimeWita(params.memo.approver2ApprovedAt))} WITA.`
+    );
+  }
+
+  const stepInfoHtml =
+    approvedNotes.length > 0
+      ? `<div style="margin:0 0 16px 0;padding:10px 14px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;color:#065f46;font-size:13px;line-height:1.5;">
+           ${approvedNotes.join("<br/>")}
          </div>`
       : "";
 
   const introNote = params.isReminder
-    ? `Ini adalah pengingat untuk meninjau Memo Internal berikut (Persetujuan Tahap ${params.step} dari 2).`
+    ? `Ini adalah pengingat untuk meninjau Memo Internal berikut (Persetujuan Tahap ${params.step} dari ${totalSteps}).`
     : params.isResubmission
-      ? `Memo Internal berikut telah direvisi oleh HRD dan diajukan kembali untuk persetujuan Anda (Tahap ${params.step} dari 2).`
-      : `Mohon tinjauan dan keputusan Anda untuk Memo Internal berikut (Persetujuan Tahap ${params.step} dari 2).`;
+      ? `Memo Internal berikut telah direvisi oleh HRD dan diajukan kembali untuk persetujuan Anda (Tahap ${params.step} dari ${totalSteps}).`
+      : `Mohon tinjauan dan keputusan Anda untuk Memo Internal berikut (Persetujuan Tahap ${params.step} dari ${totalSteps}).`;
 
   const html = `
   <!DOCTYPE html>
@@ -161,7 +181,7 @@ export async function sendApprovalRequestEmail(params: {
         <td style="padding:24px;">
           <p style="margin:0 0 12px 0;font-size:14px;color:#0f172a;">Yth. <strong>${escapeHtml(params.approverTitle)}</strong>,</p>
           <p style="margin:0 0 18px 0;font-size:14px;color:#334155;line-height:1.5;">${escapeHtml(introNote)}</p>
-          ${step1InfoHtml}
+          ${stepInfoHtml}
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
             ${buildMemoRowsHtml(params.memo)}
           </table>
@@ -203,10 +223,10 @@ export async function sendApprovalRequestEmail(params: {
   }
 }
 
-export async function sendApprover1FyiEmail(params: {
+export async function sendPreviousApproverFyiEmail(params: {
   to: string;
-  approver1Title: string;
-  approver2Title: string;
+  recipientTitle: string;
+  deciderTitle: string;
   action: "REVISION" | "REJECT";
   note: string;
   memo: EmailMemoSummary;
@@ -231,7 +251,7 @@ export async function sendApprover1FyiEmail(params: {
   const badgeBorder = isRevision ? "#fde68a" : "#fecaca";
   const badgeText = isRevision ? "#92400e" : "#991b1b";
 
-  const subject = `[Pemberitahuan Status] Memo ${params.memo.nomorSurat} ${actionLabel} oleh ${params.approver2Title}`;
+  const subject = `[Pemberitahuan Status] Memo ${params.memo.nomorSurat} ${actionLabel} oleh ${params.deciderTitle}`;
 
   const html = `
   <!DOCTYPE html>
@@ -246,12 +266,12 @@ export async function sendApprover1FyiEmail(params: {
       </tr>
       <tr>
         <td style="padding:24px;">
-          <p style="margin:0 0 12px 0;font-size:14px;">Yth. <strong>${escapeHtml(params.approver1Title)}</strong>,</p>
+          <p style="margin:0 0 12px 0;font-size:14px;">Yth. <strong>${escapeHtml(params.recipientTitle)}</strong>,</p>
           <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.5;">
-            Sebagai informasi, Memo Internal yang sebelumnya Anda setujui telah <strong>${escapeHtml(actionLabel)}</strong> oleh <strong>${escapeHtml(params.approver2Title)}</strong> dan dikembalikan ke HRD.
+            Sebagai informasi, Memo Internal yang sebelumnya Anda setujui telah <strong>${escapeHtml(actionLabel)}</strong> oleh <strong>${escapeHtml(params.deciderTitle)}</strong> dan dikembalikan ke HRD.
           </p>
           <div style="margin:0 0 18px 0;padding:12px 14px;background-color:${badgeBg};border:1px solid ${badgeBorder};border-radius:6px;color:${badgeText};font-size:13px;line-height:1.5;">
-            <strong>Catatan ${escapeHtml(params.approver2Title)}:</strong><br/>
+            <strong>Catatan ${escapeHtml(params.deciderTitle)}:</strong><br/>
             ${escapeHtml(params.note)}
           </div>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:16px;">

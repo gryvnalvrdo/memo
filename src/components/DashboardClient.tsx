@@ -33,6 +33,7 @@ interface Counts {
   draft: number;
   pending1: number;
   pending2: number;
+  pending3: number;
   approved: number;
   rejected: number;
 }
@@ -86,7 +87,7 @@ export function DashboardClient({
             : tab.key === "NEED_ACTION"
               ? counts.needAction
               : tab.key === "IN_PROGRESS"
-                ? counts.pending1 + counts.pending2
+                ? counts.pending1 + counts.pending2 + counts.pending3
                 : tab.key === "APPROVED"
                   ? counts.approved
                   : counts.rejected;
@@ -161,6 +162,12 @@ export function DashboardClient({
       accentText: "text-[#141517]",
     },
     {
+      key: "PENDING_APPROVAL_3",
+      label: "Menunggu Atasan 3",
+      count: counts.pending3,
+      accentText: "text-[#141517]",
+    },
+    {
       key: "APPROVED",
       label: "Disetujui",
       count: counts.approved,
@@ -176,7 +183,7 @@ export function DashboardClient({
             Beranda Memo Internal
           </h1>
           <p className="mt-1 text-sm text-[#575b61]">
-            Pantau pengajuan serta status persetujuan Atasan 1 dan Atasan 2 secara langsung.
+            Pantau pengajuan serta status persetujuan atasan secara langsung.
           </p>
         </div>
         <Link
@@ -189,7 +196,7 @@ export function DashboardClient({
       </div>
 
       {/* Bilah Metrik Terpadu */}
-      <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0">
         {metricSegments.map((seg) => {
           const isSelected = statusFilter === seg.key;
           return (

@@ -38,6 +38,8 @@ interface MemoFormProps {
     approver1Email: string;
     approver2Title: string;
     approver2Email: string;
+    approver3Title?: string;
+    approver3Email?: string;
   };
   masterData: MasterDataBundle;
   initialMemo?: SerializedMemo;
@@ -112,6 +114,9 @@ export function MemoForm({
     initialMemo ? String(Number(initialMemo.totalBiaya)) : ""
   );
   const [isiTujuan, setIsiTujuan] = useState(initialMemo?.isiTujuan ?? "");
+  const [createdByName, setCreatedByName] = useState(
+    initialMemo?.createdByName ?? creatorName
+  );
 
   const [approver1Title, setApprover1Title] = useState(
     initialMemo?.approver1Title ?? defaultApprovers.approver1Title
@@ -125,9 +130,22 @@ export function MemoForm({
   const [approver2Email, setApprover2Email] = useState(
     initialMemo?.approver2Email ?? defaultApprovers.approver2Email
   );
+  const [approver3Title, setApprover3Title] = useState(
+    initialMemo?.approver3Title ?? defaultApprovers.approver3Title ?? ""
+  );
+  const [approver3Email, setApprover3Email] = useState(
+    initialMemo?.approver3Email ?? defaultApprovers.approver3Email ?? ""
+  );
+  const [useApprover3, setUseApprover3] = useState(
+    Boolean(
+      initialMemo?.approver3Title?.trim() ||
+        defaultApprovers.approver3Title?.trim()
+    )
+  );
 
   const [selectedApprover1Id, setSelectedApprover1Id] = useState("");
   const [selectedApprover2Id, setSelectedApprover2Id] = useState("");
+  const [selectedApprover3Id, setSelectedApprover3Id] = useState("");
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>(
@@ -194,41 +212,38 @@ export function MemoForm({
     [masterData.units]
   );
 
-  const approver1Presets = useMemo(() => {
-    const items = masterData.approvers.filter((a) => a.step === 1);
-    const rank = (a: (typeof items)[number]) =>
-      a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
-    return [...items]
-      .sort((a, b) => {
-        const diff = rank(a) - rank(b);
-        if (diff !== 0) return diff;
-        if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
-        return a.sortOrder - b.sortOrder;
-      })
-      .map((a) => ({
-        value: a.id,
-        label: a.name ? `${a.title} — ${a.name}` : a.title,
-        badge: a.clusterName || "Umum",
-      }));
+  const buildPresetsForStep = useMemo(() => {
+    return (step: 1 | 2 | 3) => {
+      const items = masterData.approvers.filter((a) => a.step === step);
+      const rank = (a: (typeof items)[number]) =>
+        a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
+      return [...items]
+        .sort((a, b) => {
+          const diff = rank(a) - rank(b);
+          if (diff !== 0) return diff;
+          if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+          return a.sortOrder - b.sortOrder;
+        })
+        .map((a) => ({
+          value: a.id,
+          label: a.name ? `${a.title} — ${a.name}` : a.title,
+          badge: a.clusterName || "Umum",
+        }));
+    };
   }, [masterData.approvers, cluster]);
 
-  const approver2Presets = useMemo(() => {
-    const items = masterData.approvers.filter((a) => a.step === 2);
-    const rank = (a: (typeof items)[number]) =>
-      a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
-    return [...items]
-      .sort((a, b) => {
-        const diff = rank(a) - rank(b);
-        if (diff !== 0) return diff;
-        if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
-        return a.sortOrder - b.sortOrder;
-      })
-      .map((a) => ({
-        value: a.id,
-        label: a.name ? `${a.title} — ${a.name}` : a.title,
-        badge: a.clusterName || "Umum",
-      }));
-  }, [masterData.approvers, cluster]);
+  const approver1Presets = useMemo(
+    () => buildPresetsForStep(1),
+    [buildPresetsForStep]
+  );
+  const approver2Presets = useMemo(
+    () => buildPresetsForStep(2),
+    [buildPresetsForStep]
+  );
+  const approver3Presets = useMemo(
+    () => buildPresetsForStep(3),
+    [buildPresetsForStep]
+  );
 
   function handleClusterChange(nextCluster: string) {
     setCluster(nextCluster);
@@ -264,6 +279,13 @@ export function MemoForm({
       defaultApprovers.approver2Title,
       defaultApprovers.approver2Email
     );
+    const next3 =
+      masterData.approvers.find(
+        (a) => a.step === 3 && a.clusterName === nextCluster && a.isDefault
+      ) ??
+      masterData.approvers.find(
+        (a) => a.step === 3 && a.clusterName === nextCluster
+      );
 
     setSelectedApprover1Id(next1.id);
     setApprover1Title(next1.title);
@@ -272,6 +294,18 @@ export function MemoForm({
     setSelectedApprover2Id(next2.id);
     setApprover2Title(next2.title);
     setApprover2Email(next2.email);
+
+    if (next3) {
+      setUseApprover3(true);
+      setSelectedApprover3Id(next3.id);
+      setApprover3Title(next3.title);
+      setApprover3Email(next3.email);
+    } else {
+      setUseApprover3(false);
+      setSelectedApprover3Id("");
+      setApprover3Title("");
+      setApprover3Email("");
+    }
   }
 
   const monthOptions = useMemo(
@@ -296,17 +330,21 @@ export function MemoForm({
     }
   }
 
-  function handlePickApproverPreset(step: 1 | 2, id: string) {
+  function handlePickApproverPreset(step: 1 | 2 | 3, id: string) {
     const found = masterData.approvers.find((a) => a.id === id);
     if (!found) return;
     if (step === 1) {
       setSelectedApprover1Id(id);
       setApprover1Title(found.title);
       if (found.email) setApprover1Email(found.email);
-    } else {
+    } else if (step === 2) {
       setSelectedApprover2Id(id);
       setApprover2Title(found.title);
       if (found.email) setApprover2Email(found.email);
+    } else {
+      setSelectedApprover3Id(id);
+      setApprover3Title(found.title);
+      if (found.email) setApprover3Email(found.email);
     }
   }
 
@@ -336,10 +374,19 @@ export function MemoForm({
       formData.set("kategoriBiaya", kategoriBiaya.trim());
       formData.set("totalBiaya", totalBiaya || "0");
       formData.set("isiTujuan", isiTujuan.trim());
+      formData.set("createdByName", createdByName.trim());
       formData.set("approver1Title", approver1Title.trim());
       formData.set("approver1Email", approver1Email.trim());
       formData.set("approver2Title", approver2Title.trim());
       formData.set("approver2Email", approver2Email.trim());
+      formData.set(
+        "approver3Title",
+        useApprover3 ? approver3Title.trim() : ""
+      );
+      formData.set(
+        "approver3Email",
+        useApprover3 ? approver3Email.trim() : ""
+      );
       if (removedAttachmentIds.length > 0) {
         formData.set("removeAttachmentIds", removedAttachmentIds.join(","));
       }
@@ -723,6 +770,29 @@ export function MemoForm({
                 </p>
               </div>
             </div>
+
+            <div>
+              <label
+                htmlFor="createdByName"
+                className="mb-1.5 block text-xs font-medium text-[#575b61]"
+              >
+                Nama Pembuat Memo (Tercetak di Dokumen & PDF)
+              </label>
+              <input
+                id="createdByName"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={createdByName}
+                onChange={(e) => setCreatedByName(e.target.value)}
+                placeholder="Misal: Dyan Nizaqra Aditama"
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none focus:ring-2 focus:ring-[#18191c]/12 sm:max-w-md"
+              />
+              <p className="mt-1 text-xs text-[#787d85]">
+                Nama ini dicetak pada bagian tanda tangan &quot;Dibuat oleh,&quot; dan dapat diubah langsung tanpa mengubah username login.
+              </p>
+            </div>
           </section>
 
           <section className="p-5 sm:p-6 space-y-4">
@@ -993,7 +1063,7 @@ export function MemoForm({
                     htmlFor="approver1Email"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
                   >
-                    Email Gmail Atasan 1
+                    Email Atasan 1
                   </label>
                   <input
                     id="approver1Email"
@@ -1001,7 +1071,7 @@ export function MemoForm({
                     spellCheck={false}
                     value={approver1Email}
                     onChange={(e) => setApprover1Email(e.target.value)}
-                    placeholder="atasan1@gmail.com…"
+                    placeholder="atasan1@perusahaan.com…"
                     className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
@@ -1009,7 +1079,7 @@ export function MemoForm({
 
               <div className="space-y-3">
                 <div className="text-xs font-semibold text-[#141517]">
-                  Atasan 2 (Tahap Akhir)
+                  Atasan 2 ({useApprover3 ? "Tahap Kedua" : "Tahap Akhir"})
                 </div>
 
                 {approver2Presets.length > 0 && (
@@ -1052,7 +1122,7 @@ export function MemoForm({
                     htmlFor="approver2Email"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
                   >
-                    Email Gmail Atasan 2
+                    Email Atasan 2
                   </label>
                   <input
                     id="approver2Email"
@@ -1060,12 +1130,101 @@ export function MemoForm({
                     spellCheck={false}
                     value={approver2Email}
                     onChange={(e) => setApprover2Email(e.target.value)}
-                    placeholder="atasan2@gmail.com…"
+                    placeholder="atasan2@perusahaan.com…"
                     className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
                   />
                 </div>
               </div>
             </div>
+
+            {useApprover3 ? (
+              <div className="rounded-lg border border-[#e5e5e0] bg-[#fafaf8] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#141517]">
+                    Atasan 3 (Tahap Akhir)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseApprover3(false);
+                      setSelectedApprover3Id("");
+                      setApprover3Title("");
+                      setApprover3Email("");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#8f2d2d] hover:underline"
+                  >
+                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    Hapus Tahap 3
+                  </button>
+                </div>
+
+                {approver3Presets.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="approver3Preset"
+                      className="mb-1 block text-xs font-medium text-[#575b61]"
+                    >
+                      Pilih dari Daftar Atasan 3
+                    </label>
+                    <SelectDropdown
+                      id="approver3Preset"
+                      size="sm"
+                      placeholder="Pilih pejabat Atasan 3…"
+                      value={selectedApprover3Id}
+                      onChange={(id) => handlePickApproverPreset(3, id)}
+                      options={approver3Presets}
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="approver3Title"
+                      className="mb-1 block text-xs font-medium text-[#575b61]"
+                    >
+                      Jabatan Atasan 3
+                    </label>
+                    <input
+                      id="approver3Title"
+                      type="text"
+                      required
+                      value={approver3Title}
+                      onChange={(e) => setApprover3Title(e.target.value)}
+                      placeholder="Misal: Direktur"
+                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="approver3Email"
+                      className="mb-1 block text-xs font-medium text-[#575b61]"
+                    >
+                      Email Atasan 3
+                    </label>
+                    <input
+                      id="approver3Email"
+                      type="email"
+                      spellCheck={false}
+                      value={approver3Email}
+                      onChange={(e) => setApprover3Email(e.target.value)}
+                      placeholder="atasan3@perusahaan.com…"
+                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setUseApprover3(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+                >
+                  + Tambah Atasan 3 (Opsional)
+                </button>
+              </div>
+            )}
           </section>
 
           <div className="flex flex-col-reverse gap-3 bg-[#fafaf8] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
@@ -1097,7 +1256,7 @@ export function MemoForm({
         </div>
 
         {/* Kanan: Ringkasan Langsung — Pratinjau Dokumen */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-20 space-y-2.5">
+        <aside className="lg:col-span-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1 space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-semibold text-[#575b61]">
               Ringkasan Langsung — Pratinjau Dokumen
@@ -1119,11 +1278,13 @@ export function MemoForm({
             totalBiaya={totalBiaya}
             isiTujuan={isiTujuan}
             closingText={closingText}
-            createdByName={creatorName}
+            createdByName={createdByName || creatorName}
             approver1Title={approver1Title}
             approver1ApprovedAt={initialMemo?.approver1ApprovedAt}
             approver2Title={approver2Title}
             approver2ApprovedAt={initialMemo?.approver2ApprovedAt}
+            approver3Title={useApprover3 ? approver3Title : ""}
+            approver3ApprovedAt={initialMemo?.approver3ApprovedAt}
             status={initialMemo?.status ?? "DRAFT"}
             attachments={[
               ...keptExistingAttachments.map((att) => ({

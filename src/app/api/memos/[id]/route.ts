@@ -217,10 +217,13 @@ export async function PATCH(
         kategoriBiaya: data.kategoriBiaya,
         totalBiaya: buildDecimal(data.totalBiaya),
         isiTujuan: data.isiTujuan,
+        createdByName: data.createdByName || existing.createdByName,
         approver1Title: data.approver1Title,
         approver1Email: data.approver1Email,
         approver2Title: data.approver2Title,
         approver2Email: data.approver2Email,
+        approver3Title: data.approver3Title || null,
+        approver3Email: data.approver3Email || null,
       },
       include: {
         attachments: {

@@ -39,6 +39,7 @@ export async function syncDefaultApproverToSettings(
   title: string,
   email: string
 ) {
+  if (step !== 1 && step !== 2) return;
   const data =
     step === 1
       ? { approver1Title: title, approver1Email: email }

@@ -17,6 +17,7 @@ enum MemoStatus {
   DRAFT
   PENDING_APPROVAL_1
   PENDING_APPROVAL_2
+  PENDING_APPROVAL_3
   REVISION_REQUESTED
   APPROVED
   REJECTED
@@ -37,6 +38,7 @@ enum LogAction {
 
 enum NotificationType {
   APPROVED_STEP_1
+  APPROVED_STEP_2
   APPROVED_FINAL
   REVISION_REQUESTED
   REJECTED
@@ -175,6 +177,9 @@ model Memo {
   approver2Title      String
   approver2Email      String
   approver2ApprovedAt DateTime?  @db.Timestamptz(6)
+  approver3Title      String?
+  approver3Email      String?
+  approver3ApprovedAt DateTime?  @db.Timestamptz(6)
   createdById         BigInt
   createdByName       String
   createdAt           DateTime   @default(now()) @db.Timestamptz(6)

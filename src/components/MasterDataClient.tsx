@@ -57,6 +57,7 @@ const UNIT_KIND_OPTIONS = [
 const STEP_OPTIONS = [
   { value: "1", label: "Tahap 1 (Atasan 1)" },
   { value: "2", label: "Tahap 2 (Atasan 2)" },
+  { value: "3", label: "Tahap 3 (Atasan 3)" },
 ] as const;
 
 export function MasterDataClient({
@@ -1082,7 +1083,7 @@ export function MasterDataClient({
                     htmlFor="newAppEmail"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
                   >
-                    Email Gmail
+                    Email Atasan
                   </label>
                   <input
                     id="newAppEmail"
@@ -1118,7 +1119,7 @@ export function MasterDataClient({
 
             <div className="flex flex-col gap-2 border-b border-[#efefec] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-xs text-[#575b61]">
-                Setiap cluster dapat memiliki pejabat bawaan Tahap 1 dan Tahap 2 sendiri yang otomatis terpilih saat membuat memo.
+                Setiap cluster dapat memiliki pejabat bawaan Tahap 1, Tahap 2, dan opsional Tahap 3 sendiri yang otomatis terpilih saat membuat memo.
               </div>
               <SelectDropdown
                 ariaLabel="Saring atasan berdasarkan cluster"
@@ -1138,7 +1139,7 @@ export function MasterDataClient({
                     <th className="px-4 py-3 w-40">Cluster</th>
                     <th className="px-4 py-3">Jabatan</th>
                     <th className="px-4 py-3">Nama</th>
-                    <th className="px-4 py-3">Email Gmail</th>
+                    <th className="px-4 py-3">Email Atasan</th>
                     <th className="px-4 py-3 w-32">Status</th>
                     <th className="px-5 py-3 text-right">Aksi</th>
                   </tr>

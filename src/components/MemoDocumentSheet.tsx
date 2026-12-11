@@ -26,6 +26,8 @@ export interface MemoDocumentSheetProps {
   approver1ApprovedAt?: string | null;
   approver2Title: string;
   approver2ApprovedAt?: string | null;
+  approver3Title?: string | null;
+  approver3ApprovedAt?: string | null;
   status?: string;
   attachments?: Array<{ id?: string; fileName: string }>;
   compact?: boolean;
@@ -33,7 +35,10 @@ export interface MemoDocumentSheetProps {
 
 function renderApprovalStatus(
   approvedAt: string | null | undefined,
-  pendingStatus: "PENDING_APPROVAL_1" | "PENDING_APPROVAL_2",
+  pendingStatus:
+    | "PENDING_APPROVAL_1"
+    | "PENDING_APPROVAL_2"
+    | "PENDING_APPROVAL_3",
   currentStatus?: string
 ) {
   if (approvedAt) {
@@ -69,6 +74,8 @@ export function MemoDocumentSheet({
   approver1ApprovedAt,
   approver2Title,
   approver2ApprovedAt,
+  approver3Title,
+  approver3ApprovedAt,
   status,
   attachments = [],
   compact = false,
@@ -159,6 +166,22 @@ export function MemoDocumentSheet({
                 )}
               </div>
             </div>
+
+            {approver3Title?.trim() && (
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                <div>
+                  <span className="font-semibold text-[#141517]">Approval 3 :</span>{" "}
+                  <span className="text-[#141517]">{approver3Title}</span>
+                </div>
+                <div className={compact ? "text-[10px]" : "text-xs"}>
+                  {renderApprovalStatus(
+                    approver3ApprovedAt,
+                    "PENDING_APPROVAL_3",
+                    status
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

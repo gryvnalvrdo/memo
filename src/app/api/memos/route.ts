@@ -48,7 +48,11 @@ export async function GET(request: NextRequest) {
     where.status = { in: [MemoStatus.REVISION_REQUESTED, MemoStatus.DRAFT] };
   } else if (statusFilter === "IN_PROGRESS") {
     where.status = {
-      in: [MemoStatus.PENDING_APPROVAL_1, MemoStatus.PENDING_APPROVAL_2],
+      in: [
+        MemoStatus.PENDING_APPROVAL_1,
+        MemoStatus.PENDING_APPROVAL_2,
+        MemoStatus.PENDING_APPROVAL_3,
+      ],
     };
   } else if (
     statusFilter !== "ALL" &&
@@ -112,18 +116,20 @@ export async function GET(request: NextRequest) {
   const draft = countMap.get(MemoStatus.DRAFT) ?? 0;
   const pending1 = countMap.get(MemoStatus.PENDING_APPROVAL_1) ?? 0;
   const pending2 = countMap.get(MemoStatus.PENDING_APPROVAL_2) ?? 0;
+  const pending3 = countMap.get(MemoStatus.PENDING_APPROVAL_3) ?? 0;
   const approved = countMap.get(MemoStatus.APPROVED) ?? 0;
   const rejected = countMap.get(MemoStatus.REJECTED) ?? 0;
 
   return NextResponse.json({
     memos: memos.map(serializeMemoRow),
     counts: {
-      total: revision + draft + pending1 + pending2 + approved + rejected,
+      total: revision + draft + pending1 + pending2 + pending3 + approved + rejected,
       needAction: revision + draft,
       revision,
       draft,
       pending1,
       pending2,
+      pending3,
       approved,
       rejected,
     },
@@ -246,8 +252,10 @@ export async function POST(request: NextRequest) {
         approver1Email: data.approver1Email,
         approver2Title: data.approver2Title,
         approver2Email: data.approver2Email,
+        approver3Title: data.approver3Title || null,
+        approver3Email: data.approver3Email || null,
         createdById: user.id,
-        createdByName: user.name,
+        createdByName: data.createdByName || user.name,
         ...(attachments.length > 0
           ? {
               attachments: {

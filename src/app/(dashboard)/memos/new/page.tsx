@@ -9,7 +9,7 @@ import {
 export const dynamic = "force-dynamic";
 
 function resolveApproverForCluster(
-  step: 1 | 2,
+  step: 1 | 2 | 3,
   clusterName: string,
   approvers: Awaited<ReturnType<typeof getActiveMasterDataCached>>["approvers"],
   fallbackTitle: string,
@@ -26,6 +26,9 @@ function resolveApproverForCluster(
   );
   if (clusterAny) {
     return { title: clusterAny.title, email: clusterAny.email };
+  }
+  if (step === 3) {
+    return { title: "", email: "" };
   }
   const globalDefault = approvers.find(
     (a) => a.step === step && a.clusterName === "" && a.isDefault
@@ -59,6 +62,13 @@ export default async function NewMemoPage() {
     settings.approver2Title,
     settings.approver2Email
   );
+  const app3 = resolveApproverForCluster(
+    3,
+    initialCluster,
+    masterData.approvers,
+    "",
+    ""
+  );
 
   return (
     <MemoForm
@@ -74,6 +84,8 @@ export default async function NewMemoPage() {
         approver1Email: app1.email,
         approver2Title: app2.title,
         approver2Email: app2.email,
+        approver3Title: app3.title,
+        approver3Email: app3.email,
       }}
       masterData={masterData}
     />

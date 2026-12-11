@@ -69,6 +69,9 @@ export interface SerializedMemo {
   approver2Title: string;
   approver2Email: string;
   approver2ApprovedAt: string | null;
+  approver3Title: string | null;
+  approver3Email: string | null;
+  approver3ApprovedAt: string | null;
   createdByName: string;
   createdAt: string;
   updatedAt: string;
@@ -168,6 +171,9 @@ export function serializeMemo(
     approver2Title: memo.approver2Title,
     approver2Email: memo.approver2Email,
     approver2ApprovedAt: memo.approver2ApprovedAt?.toISOString() ?? null,
+    approver3Title: memo.approver3Title,
+    approver3Email: memo.approver3Email,
+    approver3ApprovedAt: memo.approver3ApprovedAt?.toISOString() ?? null,
     createdByName: memo.createdByName,
     createdAt: memo.createdAt.toISOString(),
     updatedAt: memo.updatedAt.toISOString(),

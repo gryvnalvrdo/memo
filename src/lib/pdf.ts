@@ -22,6 +22,8 @@ export interface PdfMemoInput {
   approver1ApprovedAt: Date | string | null;
   approver2Title: string;
   approver2ApprovedAt: Date | string | null;
+  approver3Title?: string | null;
+  approver3ApprovedAt?: Date | string | null;
   attachments: Array<{ fileName: string }>;
 }
 
@@ -178,7 +180,8 @@ export async function generateMemoPdf(
   cursorY -= 16;
 
   // Shaded Approval Card
-  const approvalBoxHeight = 62;
+  const hasStep3 = Boolean(memo.approver3Title?.trim());
+  const approvalBoxHeight = hasStep3 ? 78 : 62;
   ensureSpace(approvalBoxHeight + 14);
   const boxBottomY = cursorY - approvalBoxHeight + 10;
   page.drawRectangle({
@@ -250,6 +253,13 @@ export async function generateMemoPdf(
 
   drawApprovalCardRow("Approval 1", memo.approver1Title, memo.approver1ApprovedAt);
   drawApprovalCardRow("Approval 2", memo.approver2Title, memo.approver2ApprovedAt);
+  if (hasStep3) {
+    drawApprovalCardRow(
+      "Approval 3",
+      memo.approver3Title ?? "-",
+      memo.approver3ApprovedAt ?? null
+    );
+  }
 
   cursorY = boxBottomY - 18;
 
