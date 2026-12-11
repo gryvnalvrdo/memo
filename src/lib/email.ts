@@ -11,6 +11,7 @@ import { escapeHtml } from "@/lib/security";
 export interface EmailSendResult {
   sent: boolean;
   skipped: boolean;
+  queued?: boolean;
   reason?: string;
 }
 
@@ -52,17 +53,36 @@ export function isSmtpConfigured(): boolean {
   return Boolean(getGmailUser() && getGmailAppPassword());
 }
 
+let cachedTransporter: {
+  key: string;
+  transporter: nodemailer.Transporter;
+} | null = null;
+
 function createTransporter() {
   const user = getGmailUser();
   const pass = getGmailAppPassword();
   if (!user || !pass) return null;
 
-  return nodemailer.createTransport({
+  const key = `${user}:${pass}`;
+  if (cachedTransporter && cachedTransporter.key === key) {
+    return cachedTransporter.transporter;
+  }
+
+  const transporter = nodemailer.createTransport({
     host: "smtp.gmail.com",
     port: 465,
     secure: true,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
     auth: { user, pass },
   });
+
+  cachedTransporter = { key, transporter };
+  return transporter;
 }
 
 function getFromAddress(): string {
@@ -229,7 +249,7 @@ export async function sendApprovalRequestEmail(params: {
     `Minta Revisi : ${revisionUrl}`,
     `Tolak        : ${rejectUrl}`,
     "",
-    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}. Tautan hanya berlaku satu kali selama 30 hari.`,
+    `Pesan sistem internal ${params.companyName}. Tautan konfirmasi ini hanya berlaku satu kali selama 30 hari.`,
   ].join("\n");
 
   const html = `
@@ -251,7 +271,7 @@ export async function sendApprovalRequestEmail(params: {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
             ${buildMemoRowsHtml(params.memo)}
           </table>
-          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Pilih tindakan Anda (membuka halaman konfirmasi aman tanpa perlu masuk akun):</p>
+          <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#334155;">Silakan pilih tindakan Anda untuk memo ini:</p>
           <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
             <tr>
               <td style="padding-right:10px;padding-bottom:8px;">
@@ -266,10 +286,10 @@ export async function sendApprovalRequestEmail(params: {
             </tr>
           </table>
           <p style="margin:0 0 8px 0;font-size:12px;color:#64748b;line-height:1.5;">
-            Tautan ini bersifat rahasia, hanya berlaku satu kali, dan otomatis kedaluwarsa dalam 30 hari.
+            Tautan konfirmasi ini hanya berlaku satu kali selama 30 hari.
           </p>
           <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5;">
-            Email ini dikirim otomatis oleh sistem Memo Internal ${escapeHtml(params.companyName)}. Tandai sebagai &quot;Bukan Spam&quot; atau simpan pengirim ini ke kontak Anda agar notifikasi selalu masuk ke Kotak Masuk Utama.
+            Pesan sistem internal ${escapeHtml(params.companyName)}.
           </p>
         </td>
       </tr>

@@ -182,7 +182,9 @@ export function MemoDetailClient({
       if (data.devApprovalUrl) setDevLink(data.devApprovalUrl);
       const emailMsg = data.emailResult?.sent
         ? "Email persetujuan terkirim ke Atasan 1."
-        : `Memo masuk antrean Atasan 1 (${data.emailResult?.reason ?? "SMTP belum aktif"}).`;
+        : data.emailResult?.queued
+          ? "Memo berhasil diajukan. Email persetujuan sedang dikirim ke Atasan 1."
+          : `Memo masuk antrean Atasan 1 (${data.emailResult?.reason ?? "SMTP belum aktif"}).`;
       setFeedback({ type: "success", text: emailMsg });
       router.refresh();
     } catch {
@@ -568,7 +570,12 @@ export function MemoDetailClient({
                         />
                       )}
                     </div>
-                    <div className="mt-1 text-xs text-[#575b61]">
+                    {app.name && (
+                      <div className="mt-1 text-xs font-medium text-[#141517]">
+                        {app.name}
+                      </div>
+                    )}
+                    <div className="mt-0.5 text-xs text-[#575b61]">
                       {app.email || "Email belum diisi"}
                     </div>
                     <div className="mt-1.5 text-[11px] font-medium text-[#575b61]">

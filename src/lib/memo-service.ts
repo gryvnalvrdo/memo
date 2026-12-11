@@ -1,5 +1,10 @@
 import { LogAction, Prisma, type MemoApprover } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
+import {
+  formatApproverTitleWithName,
+  resolveApproverDisplayName,
+} from "@/lib/constants";
+import { getMasterDataCached, invalidateMemosCache } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { isSmtpConfigured, sendApprovalRequestEmail, type EmailSendResult } from "@/lib/email";
 import {
@@ -272,7 +277,7 @@ export async function parseMemoFormData(
   };
 }
 
-export async function issueStepTokenAndDispatchEmail(params: {
+export interface StepDispatchParams {
   memoId: bigint;
   step: number;
   approverEmail: string;
@@ -280,7 +285,25 @@ export async function issueStepTokenAndDispatchEmail(params: {
   companyName: string;
   isReminder?: boolean;
   isResubmission?: boolean;
-}): Promise<{ emailResult: EmailSendResult; devApprovalUrl?: string }> {
+}
+
+export interface PreparedStepDispatch {
+  rawToken: string;
+  devApprovalUrl?: string;
+  params: StepDispatchParams;
+  memo: Prisma.MemoGetPayload<{
+    include: {
+      approvers: true;
+      attachments: {
+        select: { id: true; fileName: true };
+      };
+    };
+  }>;
+}
+
+export async function issueApprovalToken(
+  params: StepDispatchParams
+): Promise<PreparedStepDispatch> {
   const rawToken = generateOpaqueToken();
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
@@ -320,74 +343,128 @@ export async function issueStepTokenAndDispatchEmail(params: {
     });
   });
 
-  const approversList = resolveApproversFromMemo(memo);
-  const totalSteps = approversList.length;
-  const priorApprovals = approversList
-    .filter(
-      (a): a is { step: number; title: string; email: string; approvedAt: Date } =>
-        a.step < params.step && a.approvedAt !== null
-    )
-    .map((a) => ({
-      step: a.step,
-      title: a.title,
-      approvedAt: a.approvedAt,
-    }));
-
-  const baseUrl = getAppBaseUrl();
-  const emailResult = await sendApprovalRequestEmail({
-    to: params.approverEmail,
-    approverTitle: params.approverTitle,
-    step: params.step,
-    totalSteps,
-    memo: {
-      nomorSurat: memo.nomorSurat,
-      divisi: memo.divisi,
-      cluster: memo.cluster,
-      tanggalSurat: memo.tanggalSurat,
-      suratDitujukan: memo.suratDitujukan,
-      suratDari: memo.suratDari,
-      perihalSurat: memo.perihalSurat,
-      pengantar: memo.pengantar,
-      kategoriBiaya: memo.kategoriBiaya,
-      totalBiaya: memo.totalBiaya.toString(),
-      isiTujuan: memo.isiTujuan,
-      createdByName: memo.createdByName,
-      approver1Title: memo.approver1Title,
-      approver1ApprovedAt: memo.approver1ApprovedAt,
-      approver2Title: memo.approver2Title,
-      approver2ApprovedAt: memo.approver2ApprovedAt,
-      priorApprovals,
-      attachmentNames: memo.attachments.map((a) => a.fileName),
-      attachments: memo.attachments.map((a) => ({
-        fileName: a.fileName,
-        url: buildSignedAttachmentUrl(baseUrl, a.id, memo.id, { view: true }),
-      })),
-    },
-    rawToken,
-    companyName: params.companyName,
-    isReminder: params.isReminder,
-    isResubmission: params.isResubmission,
-  });
-
-  await prisma.approvalLog.create({
-    data: {
-      memoId: params.memoId,
-      step: params.step,
-      actorName: "Sistem Email",
-      actorEmail: params.approverEmail,
-      action: emailResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
-      note: emailResult.sent
-        ? `Email persetujuan tahap ${params.step} terkirim ke ${params.approverEmail}.`
-        : emailResult.reason ?? "Email tidak terkirim.",
-    },
-  });
-
   const showDevLink =
     process.env.NODE_ENV !== "production" && !isSmtpConfigured();
 
   return {
-    emailResult,
+    rawToken,
     ...(showDevLink ? { devApprovalUrl: `/approve/${rawToken}` } : {}),
+    params,
+    memo,
+  };
+}
+
+export async function dispatchStepApprovalEmail(
+  prepared: PreparedStepDispatch
+): Promise<EmailSendResult> {
+  const { rawToken, params, memo } = prepared;
+  try {
+    const masterData = await getMasterDataCached();
+    const approversList = resolveApproversFromMemo(memo);
+    const totalSteps = approversList.length;
+    const formattedApproverTitle = formatApproverTitleWithName(
+      params.approverTitle,
+      resolveApproverDisplayName(
+        { title: params.approverTitle, email: params.approverEmail },
+        masterData.approvers,
+        memo.cluster
+      )
+    );
+    const priorApprovals = approversList
+      .filter(
+        (a): a is { step: number; title: string; email: string; approvedAt: Date } =>
+          a.step < params.step && a.approvedAt !== null
+      )
+      .map((a) => ({
+        step: a.step,
+        title: formatApproverTitleWithName(
+          a.title,
+          resolveApproverDisplayName(a, masterData.approvers, memo.cluster)
+        ),
+        approvedAt: a.approvedAt,
+      }));
+
+    const baseUrl = getAppBaseUrl();
+    const emailResult = await sendApprovalRequestEmail({
+      to: params.approverEmail,
+      approverTitle: formattedApproverTitle,
+      step: params.step,
+      totalSteps,
+      memo: {
+        nomorSurat: memo.nomorSurat,
+        divisi: memo.divisi,
+        cluster: memo.cluster,
+        tanggalSurat: memo.tanggalSurat,
+        suratDitujukan: memo.suratDitujukan,
+        suratDari: memo.suratDari,
+        perihalSurat: memo.perihalSurat,
+        pengantar: memo.pengantar,
+        kategoriBiaya: memo.kategoriBiaya,
+        totalBiaya: memo.totalBiaya.toString(),
+        isiTujuan: memo.isiTujuan,
+        createdByName: memo.createdByName,
+        approver1Title: memo.approver1Title,
+        approver1ApprovedAt: memo.approver1ApprovedAt,
+        approver2Title: memo.approver2Title,
+        approver2ApprovedAt: memo.approver2ApprovedAt,
+        priorApprovals,
+        attachmentNames: memo.attachments.map((a) => a.fileName),
+        attachments: memo.attachments.map((a) => ({
+          fileName: a.fileName,
+          url: buildSignedAttachmentUrl(baseUrl, a.id, memo.id, { view: true }),
+        })),
+      },
+      rawToken,
+      companyName: params.companyName,
+      isReminder: params.isReminder,
+      isResubmission: params.isResubmission,
+    });
+
+    await prisma.approvalLog.create({
+      data: {
+        memoId: params.memoId,
+        step: params.step,
+        actorName: "Sistem Email",
+        actorEmail: params.approverEmail,
+        action: emailResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
+        note: emailResult.sent
+          ? `Email persetujuan tahap ${params.step} terkirim ke ${params.approverEmail}.`
+          : emailResult.reason ?? "Email tidak terkirim.",
+      },
+    });
+
+    invalidateMemosCache();
+    return emailResult;
+  } catch (error) {
+    const reason =
+      error instanceof Error ? error.message : "Gagal mengirim email di latar belakang.";
+    console.error("Background email dispatch failed:", reason);
+    try {
+      await prisma.approvalLog.create({
+        data: {
+          memoId: params.memoId,
+          step: params.step,
+          actorName: "Sistem Email",
+          actorEmail: params.approverEmail,
+          action: LogAction.EMAIL_FAILED,
+          note: reason,
+        },
+      });
+    } catch {
+      // Ignore secondary log write failure
+    }
+    return { sent: false, skipped: false, reason };
+  }
+}
+
+export async function issueStepTokenAndDispatchEmail(
+  params: StepDispatchParams
+): Promise<{ emailResult: EmailSendResult; devApprovalUrl?: string }> {
+  const prepared = await issueApprovalToken(params);
+  const emailResult = await dispatchStepApprovalEmail(prepared);
+  return {
+    emailResult,
+    ...(prepared.devApprovalUrl ? { devApprovalUrl: prepared.devApprovalUrl } : {}),
   };
 }
 

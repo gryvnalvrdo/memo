@@ -27,6 +27,7 @@ import {
   formatRupiah,
   formatSuratParty,
   getClusterLabel,
+  resolveApproverDisplayName,
 } from "@/lib/constants";
 import type { MasterDataBundle } from "@/lib/master-data";
 import type { SerializedMemo } from "@/lib/serializers";
@@ -1390,6 +1391,7 @@ export function MemoForm({
             approvers={approvers.map((a, idx) => ({
               step: idx + 1,
               title: a.title,
+              name: resolveApproverDisplayName(a, masterData.approvers, cluster),
               approvedAt: initialMemo?.approvers?.[idx]?.approvedAt ?? null,
             }))}
             currentApprovalStep={initialMemo?.currentApprovalStep ?? 0}

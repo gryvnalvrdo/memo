@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { MemoDetailClient } from "@/components/MemoDetailClient";
-import { getAppSettingsCached } from "@/lib/master-data";
+import { resolveApproverDisplayName } from "@/lib/constants";
+import { getAppSettingsCached, getMasterDataCached } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { serializeMemo } from "@/lib/serializers";
 
@@ -17,7 +18,7 @@ export default async function MemoDetailPage({
   const resolvedSearch = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
 
-  const [memo, settings] = await Promise.all([
+  const [memo, settings, masterData] = await Promise.all([
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -40,9 +41,18 @@ export default async function MemoDetailPage({
       },
     }),
     getAppSettingsCached(),
+    getMasterDataCached(),
   ]);
 
   if (!memo) notFound();
+
+  const serializedMemo = serializeMemo(memo);
+  if (serializedMemo.approvers) {
+    serializedMemo.approvers = serializedMemo.approvers.map((a) => ({
+      ...a,
+      name: resolveApproverDisplayName(a, masterData.approvers, memo.cluster),
+    }));
+  }
 
   const safeDevLink =
     process.env.NODE_ENV !== "production" &&
@@ -52,7 +62,7 @@ export default async function MemoDetailPage({
 
   return (
     <MemoDetailClient
-      initialMemo={serializeMemo(memo)}
+      initialMemo={serializedMemo}
       companyName={settings.companyName}
       closingText={memo.closingText || settings.closingText}
       initialDevLink={safeDevLink}

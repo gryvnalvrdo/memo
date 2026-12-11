@@ -11,6 +11,7 @@ export interface SerializedMemoApprover {
   id?: string;
   step: number;
   title: string;
+  name?: string;
   email: string;
   approvedAt: string | null;
 }

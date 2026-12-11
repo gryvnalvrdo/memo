@@ -1,11 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
 import { z } from "zod";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
+import { isSmtpConfigured } from "@/lib/email";
 import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import {
-  issueStepTokenAndDispatchEmail,
+  dispatchStepApprovalEmail,
+  issueApprovalToken,
   resolveApproversFromMemo,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
@@ -94,6 +96,18 @@ export async function POST(
         approver2ApprovedAt: null,
         approver3ApprovedAt: null,
         ...(isResubmission ? { revisionCount: { increment: 1 } } : {}),
+        logs: {
+          create: {
+            step: 1,
+            actorName: user.name,
+            actorEmail: user.email,
+            action: isResubmission ? LogAction.RESUBMITTED : LogAction.SUBMITTED,
+            note: isResubmission
+              ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${firstApprover.title}).`
+              : `Memo dikirim ke Atasan 1 (${firstApprover.title}).`,
+            ipAddress: clientIp,
+          },
+        },
       },
       include: {
         approvers: {
@@ -115,38 +129,12 @@ export async function POST(
       },
     });
 
-    await tx.approvalLog.create({
-      data: {
-        memoId,
-        step: 1,
-        actorName: user.name,
-        actorEmail: user.email,
-        action: isResubmission ? LogAction.RESUBMITTED : LogAction.SUBMITTED,
-        note: isResubmission
-          ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${firstApprover.title}).`
-          : `Memo dikirim ke Atasan 1 (${firstApprover.title}).`,
-        ipAddress: clientIp,
-      },
-    });
-
     return memo;
   });
 
   invalidateMemosCache();
 
-  await recordAuditLog({
-    category: "MEMO",
-    action: isResubmission ? "MEMO_RESUBMITTED" : "MEMO_SUBMITTED",
-    actorId: user.id,
-    actorName: user.name,
-    actorEmail: user.email,
-    actorRole: user.role,
-    targetLabel: updatedMemo.nomorSurat,
-    summary: `${isResubmission ? "Mengajukan ulang" : "Mengirim"} memo ${updatedMemo.nomorSurat} ke Atasan 1 (${firstApprover.title}).`,
-    ipAddress: clientIp,
-  });
-
-  const dispatchInfo = await issueStepTokenAndDispatchEmail({
+  const preparedDispatch = await issueApprovalToken({
     memoId,
     step: 1,
     approverEmail: firstApprover.email,
@@ -155,33 +143,34 @@ export async function POST(
     isResubmission,
   });
 
-  const refreshed = await prisma.memo.findUniqueOrThrow({
-    where: { id: memoId },
-    include: {
-      approvers: {
-        orderBy: { step: "asc" },
-      },
-      attachments: {
-        select: {
-          id: true,
-          fileName: true,
-          mimeType: true,
-          fileSize: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: "asc" },
-      },
-      logs: {
-        orderBy: { createdAt: "asc" },
-      },
-    },
+  after(async () => {
+    await recordAuditLog({
+      category: "MEMO",
+      action: isResubmission ? "MEMO_RESUBMITTED" : "MEMO_SUBMITTED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: updatedMemo.nomorSurat,
+      summary: `${isResubmission ? "Mengajukan ulang" : "Mengirim"} memo ${updatedMemo.nomorSurat} ke Atasan 1 (${firstApprover.title}).`,
+      ipAddress: clientIp,
+    });
+    await dispatchStepApprovalEmail(preparedDispatch);
   });
 
+  const smtpReady = isSmtpConfigured();
+
   return NextResponse.json({
-    memo: serializeMemo(refreshed),
-    emailResult: dispatchInfo.emailResult,
-    ...(dispatchInfo.devApprovalUrl
-      ? { devApprovalUrl: dispatchInfo.devApprovalUrl }
+    memo: serializeMemo(updatedMemo),
+    emailResult: smtpReady
+      ? { sent: false, skipped: false, queued: true }
+      : {
+          sent: false,
+          skipped: true,
+          reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+        },
+    ...(preparedDispatch.devApprovalUrl
+      ? { devApprovalUrl: preparedDispatch.devApprovalUrl }
       : {}),
   });
 }

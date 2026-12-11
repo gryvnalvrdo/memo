@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, NotificationType } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import {
@@ -13,8 +13,10 @@ import {
   invalidateNotificationsCache,
 } from "@/lib/master-data";
 import {
-  issueStepTokenAndDispatchEmail,
+  dispatchStepApprovalEmail,
+  issueApprovalToken,
   resolveApproversFromMemo,
+  type PreparedStepDispatch,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import {
@@ -412,109 +414,120 @@ export async function POST(
   invalidateNotificationsCache();
   invalidateMemosCache();
 
-  await recordAuditLog({
-    category: "MEMO",
-    action:
-      txResult.action === "APPROVE"
-        ? "APPROVAL_APPROVED"
-        : txResult.action === "REVISION"
-          ? "APPROVAL_REVISION"
-          : "APPROVAL_REJECTED",
-    actorName: txResult.approverTitle,
-    actorEmail: txResult.approverEmail,
-    actorRole: `ATASAN_${txResult.step}`,
-    targetLabel: txResult.memo.nomorSurat,
-    summary:
-      txResult.action === "APPROVE"
-        ? `Atasan ${txResult.step} (${txResult.approverTitle}) menyetujui memo ${txResult.memo.nomorSurat}.`
-        : txResult.action === "REVISION"
-          ? `Atasan ${txResult.step} (${txResult.approverTitle}) meminta revisi memo ${txResult.memo.nomorSurat}: ${trimmedNote}`
-          : `Atasan ${txResult.step} (${txResult.approverTitle}) menolak memo ${txResult.memo.nomorSurat}: ${trimmedNote}`,
-    ipAddress: ip,
-  });
-
+  let preparedNext: PreparedStepDispatch | null = null;
   let nextStepDevUrl: string | undefined;
 
   if (txResult.action === "APPROVE" && txResult.nextApprover) {
-    const dispatchInfo = await issueStepTokenAndDispatchEmail({
+    preparedNext = await issueApprovalToken({
       memoId: txResult.memo.id,
       step: txResult.nextApprover.step,
       approverEmail: txResult.nextApprover.email,
       approverTitle: txResult.nextApprover.title,
       companyName: settings.companyName,
     });
-    nextStepDevUrl = dispatchInfo.devApprovalUrl;
+    nextStepDevUrl = preparedNext.devApprovalUrl;
   }
 
-  // Step >= 2 revised/rejected -> send FYI email to all previous approvers
-  if (
-    txResult.step >= 2 &&
-    (txResult.action === "REVISION" || txResult.action === "REJECT")
-  ) {
-    const priorApprovals = txResult.approversList
-      .filter((a) => a.step < txResult.step && a.approvedAt !== null)
-      .map((a) => ({
-        step: a.step,
-        title: a.title,
-        approvedAt: a.approvedAt as Date,
-      }));
-
-    const seenEmails = new Set<string>();
-    const recipients = txResult.approversList.filter((c) => {
-      if (c.step >= txResult.step) return false;
-      const email = c.email.trim();
-      if (!email) return false;
-      const lower = email.toLowerCase();
-      if (seenEmails.has(lower)) return false;
-      seenEmails.add(lower);
-      return true;
+  after(async () => {
+    await recordAuditLog({
+      category: "MEMO",
+      action:
+        txResult.action === "APPROVE"
+          ? "APPROVAL_APPROVED"
+          : txResult.action === "REVISION"
+            ? "APPROVAL_REVISION"
+            : "APPROVAL_REJECTED",
+      actorName: txResult.approverTitle,
+      actorEmail: txResult.approverEmail,
+      actorRole: `ATASAN_${txResult.step}`,
+      targetLabel: txResult.memo.nomorSurat,
+      summary:
+        txResult.action === "APPROVE"
+          ? `Atasan ${txResult.step} (${txResult.approverTitle}) menyetujui memo ${txResult.memo.nomorSurat}.`
+          : txResult.action === "REVISION"
+            ? `Atasan ${txResult.step} (${txResult.approverTitle}) meminta revisi memo ${txResult.memo.nomorSurat}: ${trimmedNote}`
+            : `Atasan ${txResult.step} (${txResult.approverTitle}) menolak memo ${txResult.memo.nomorSurat}: ${trimmedNote}`,
+      ipAddress: ip,
     });
 
-    for (const recipient of recipients) {
-      const email = recipient.email.trim();
-      const fyiResult = await sendPreviousApproverFyiEmail({
-        to: email,
-        recipientTitle: recipient.title,
-        deciderTitle: txResult.approverTitle,
-        action: txResult.action,
-        note: trimmedNote,
-        memo: {
-          nomorSurat: txResult.memo.nomorSurat,
-          divisi: txResult.memo.divisi,
-          cluster: txResult.memo.cluster,
-          tanggalSurat: txResult.memo.tanggalSurat,
-          suratDitujukan: txResult.memo.suratDitujukan,
-          suratDari: txResult.memo.suratDari,
-          perihalSurat: txResult.memo.perihalSurat,
-          pengantar: txResult.memo.pengantar,
-          kategoriBiaya: txResult.memo.kategoriBiaya,
-          totalBiaya: txResult.memo.totalBiaya.toString(),
-          isiTujuan: txResult.memo.isiTujuan,
-          createdByName: txResult.memo.createdByName,
-          approver1Title: txResult.memo.approver1Title,
-          approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
-          approver2Title: txResult.memo.approver2Title,
-          approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
-          priorApprovals,
-          attachmentNames: txResult.attachments.map((a) => a.fileName),
-        },
-        companyName: settings.companyName,
+    if (preparedNext) {
+      await dispatchStepApprovalEmail(preparedNext);
+    }
+
+    // Step >= 2 revised/rejected -> send FYI email to all previous approvers in parallel
+    if (
+      txResult.step >= 2 &&
+      (txResult.action === "REVISION" || txResult.action === "REJECT")
+    ) {
+      const priorApprovals = txResult.approversList
+        .filter((a) => a.step < txResult.step && a.approvedAt !== null)
+        .map((a) => ({
+          step: a.step,
+          title: a.title,
+          approvedAt: a.approvedAt as Date,
+        }));
+
+      const seenEmails = new Set<string>();
+      const recipients = txResult.approversList.filter((c) => {
+        if (c.step >= txResult.step) return false;
+        const email = c.email.trim();
+        if (!email) return false;
+        const lower = email.toLowerCase();
+        if (seenEmails.has(lower)) return false;
+        seenEmails.add(lower);
+        return true;
       });
 
-      await prisma.approvalLog.create({
-        data: {
-          memoId: txResult.memo.id,
-          step: recipient.step,
-          actorName: "Sistem Email",
-          actorEmail: email,
-          action: fyiResult.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
-          note: fyiResult.sent
-            ? `Email pemberitahuan terkirim ke Atasan ${recipient.step} (${email}) terkait keputusan Atasan ${txResult.step}.`
-            : `Email pemberitahuan ke Atasan ${recipient.step} tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
-        },
-      });
+      await Promise.all(
+        recipients.map(async (recipient) => {
+          const email = recipient.email.trim();
+          const fyiResult = await sendPreviousApproverFyiEmail({
+            to: email,
+            recipientTitle: recipient.title,
+            deciderTitle: txResult.approverTitle,
+            action: txResult.action as "REVISION" | "REJECT",
+            note: trimmedNote,
+            memo: {
+              nomorSurat: txResult.memo.nomorSurat,
+              divisi: txResult.memo.divisi,
+              cluster: txResult.memo.cluster,
+              tanggalSurat: txResult.memo.tanggalSurat,
+              suratDitujukan: txResult.memo.suratDitujukan,
+              suratDari: txResult.memo.suratDari,
+              perihalSurat: txResult.memo.perihalSurat,
+              pengantar: txResult.memo.pengantar,
+              kategoriBiaya: txResult.memo.kategoriBiaya,
+              totalBiaya: txResult.memo.totalBiaya.toString(),
+              isiTujuan: txResult.memo.isiTujuan,
+              createdByName: txResult.memo.createdByName,
+              approver1Title: txResult.memo.approver1Title,
+              approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
+              approver2Title: txResult.memo.approver2Title,
+              approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
+              priorApprovals,
+              attachmentNames: txResult.attachments.map((a) => a.fileName),
+            },
+            companyName: settings.companyName,
+          });
+
+          await prisma.approvalLog.create({
+            data: {
+              memoId: txResult.memo.id,
+              step: recipient.step,
+              actorName: "Sistem Email",
+              actorEmail: email,
+              action: fyiResult.sent
+                ? LogAction.EMAIL_SENT
+                : LogAction.EMAIL_FAILED,
+              note: fyiResult.sent
+                ? `Email pemberitahuan terkirim ke Atasan ${recipient.step} (${email}) terkait keputusan Atasan ${txResult.step}.`
+                : `Email pemberitahuan ke Atasan ${recipient.step} tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
+            },
+          });
+        })
+      );
     }
-  }
+  });
 
   return NextResponse.json({
     ok: true,

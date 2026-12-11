@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, Prisma } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
+import { isSmtpConfigured } from "@/lib/email";
 import {
   getAppSettingsCached,
   invalidateMemoCounterCache,
@@ -10,8 +11,10 @@ import {
 } from "@/lib/master-data";
 import {
   buildDecimal,
-  issueStepTokenAndDispatchEmail,
+  dispatchStepApprovalEmail,
+  issueApprovalToken,
   parseMemoFormData,
+  type PreparedStepDispatch,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
@@ -309,23 +312,9 @@ export async function POST(request: NextRequest) {
   invalidateMemoCounterCache();
   invalidateMemosCache();
 
-  await recordAuditLog({
-    category: "MEMO",
-    action: "MEMO_CREATED",
-    actorId: user.id,
-    actorName: user.name,
-    actorEmail: user.email,
-    actorRole: user.role,
-    targetLabel: createdMemo.nomorSurat,
-    summary: `Membuat memo (${submitNow ? "langsung diajukan" : "draf"}) untuk cluster ${createdMemo.cluster}: ${createdMemo.perihalSurat}`,
-    ipAddress: clientIp,
-  });
-
-  let dispatchInfo: Awaited<ReturnType<typeof issueStepTokenAndDispatchEmail>> | null =
-    null;
-
+  let preparedDispatch: PreparedStepDispatch | null = null;
   if (submitNow) {
-    dispatchInfo = await issueStepTokenAndDispatchEmail({
+    preparedDispatch = await issueApprovalToken({
       memoId: createdMemo.id,
       step: 1,
       approverEmail: firstApprover.email,
@@ -334,14 +323,40 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  after(async () => {
+    await recordAuditLog({
+      category: "MEMO",
+      action: "MEMO_CREATED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: createdMemo.nomorSurat,
+      summary: `Membuat memo (${submitNow ? "langsung diajukan" : "draf"}) untuk cluster ${createdMemo.cluster}: ${createdMemo.perihalSurat}`,
+      ipAddress: clientIp,
+    });
+
+    if (preparedDispatch) {
+      await dispatchStepApprovalEmail(preparedDispatch);
+    }
+  });
+
+  const smtpReady = isSmtpConfigured();
+
   return NextResponse.json(
     {
       memo: serializeMemo(createdMemo),
-      ...(dispatchInfo
+      ...(preparedDispatch
         ? {
-            emailResult: dispatchInfo.emailResult,
-            ...(dispatchInfo.devApprovalUrl
-              ? { devApprovalUrl: dispatchInfo.devApprovalUrl }
+            emailResult: smtpReady
+              ? { sent: false, skipped: false, queued: true }
+              : {
+                  sent: false,
+                  skipped: true,
+                  reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+                },
+            ...(preparedDispatch.devApprovalUrl
+              ? { devApprovalUrl: preparedDispatch.devApprovalUrl }
               : {}),
           }
         : {}),

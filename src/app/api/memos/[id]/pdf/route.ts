@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { getSessionUser } from "@/lib/auth";
-import { getAppSettingsCached } from "@/lib/master-data";
+import { resolveApproverDisplayName } from "@/lib/constants";
+import { getAppSettingsCached, getMasterDataCached } from "@/lib/master-data";
+import { resolveApproversFromMemo } from "@/lib/memo-service";
 import { generateMemoPdf } from "@/lib/pdf";
 import { prisma } from "@/lib/prisma";
 import {
@@ -40,7 +42,7 @@ export async function GET(
     }
   }
 
-  const [memo, settings] = await Promise.all([
+  const [memo, settings, masterData] = await Promise.all([
     prisma.memo.findUnique({
       where: { id: memoId },
       include: {
@@ -54,6 +56,7 @@ export async function GET(
       },
     }),
     getAppSettingsCached(),
+    getMasterDataCached(),
   ]);
 
   if (!memo) {
@@ -80,7 +83,12 @@ export async function GET(
       approver2ApprovedAt: memo.approver2ApprovedAt,
       approver3Title: memo.approver3Title,
       approver3ApprovedAt: memo.approver3ApprovedAt,
-      approvers: memo.approvers,
+      approvers: resolveApproversFromMemo(memo).map((a) => ({
+        step: a.step,
+        title: a.title,
+        name: resolveApproverDisplayName(a, masterData.approvers, memo.cluster),
+        approvedAt: a.approvedAt,
+      })),
       attachments: memo.attachments.map((a) => ({
         fileName: a.fileName,
         url: buildSignedAttachmentUrl(baseUrl, a.id, memo.id, { view: true }),

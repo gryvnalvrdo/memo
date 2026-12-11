@@ -36,6 +36,7 @@ export interface PdfMemoInput {
   approvers?: Array<{
     step: number;
     title: string;
+    name?: string | null;
     approvedAt: Date | string | null;
   }>;
   attachments: Array<{ fileName: string; url?: string }>;
@@ -198,6 +199,7 @@ export async function generateMemoPdf(
   const approvalRows: Array<{
     step: number;
     title: string;
+    name?: string | null;
     approvedAt: Date | string | null;
   }> =
     memo.approvers && memo.approvers.length > 0
@@ -254,28 +256,16 @@ export async function generateMemoPdf(
   const drawApprovalCardRow = (
     label: string,
     title: string,
+    name: string | null | undefined,
     approvedAt: Date | string | null
   ) => {
     const size = 9.5;
     const prefix = toWinAnsiSafe(`${label} : `);
-    const cleanTitle = toWinAnsiSafe(title || "-");
-
-    page.drawText(prefix, {
-      x: MARGIN_X + 12,
-      y: cardY,
-      size,
-      font: fontBold,
-      color: ink,
-    });
-
-    const prefixW = fontBold.widthOfTextAtSize(prefix, size);
-    page.drawText(cleanTitle, {
-      x: MARGIN_X + 12 + prefixW,
-      y: cardY,
-      size,
-      font: fontRegular,
-      color: ink,
-    });
+    const cleanTitle = toWinAnsiSafe(title.trim() || "-");
+    const cleanNameRaw = toWinAnsiSafe(name?.trim() ?? "");
+    const includeName =
+      cleanNameRaw.length > 0 &&
+      !cleanTitle.toLowerCase().includes(cleanNameRaw.toLowerCase());
 
     const statusText = toWinAnsiSafe(
       approvedAt
@@ -287,8 +277,65 @@ export async function generateMemoPdf(
     const statusW = statusFont.widthOfTextAtSize(statusText, size);
     const statusX = PAGE_WIDTH - MARGIN_X - 12 - statusW;
 
+    page.drawText(prefix, {
+      x: MARGIN_X + 12,
+      y: cardY,
+      size,
+      font: fontBold,
+      color: ink,
+    });
+
+    const prefixW = fontBold.widthOfTextAtSize(prefix, size);
+    const titleStartX = MARGIN_X + 12 + prefixW;
+    const maxLeftW = Math.max(80, statusX - titleStartX - 10);
+
+    let titleToDraw = cleanTitle;
+    let suffixToDraw = includeName ? ` (${cleanNameRaw})` : "";
+
+    const fitWithEllipsis = (txt: string, limitW: number) => {
+      if (fontRegular.widthOfTextAtSize(txt, size) <= limitW) return txt;
+      let cut = txt;
+      while (cut.length > 3 && fontRegular.widthOfTextAtSize(`${cut}...`, size) > limitW) {
+        cut = cut.slice(0, -1);
+      }
+      return `${cut}...`;
+    };
+
+    const titleW = fontRegular.widthOfTextAtSize(titleToDraw, size);
+    const suffixW = suffixToDraw
+      ? fontRegular.widthOfTextAtSize(suffixToDraw, size)
+      : 0;
+
+    if (titleW + suffixW > maxLeftW) {
+      if (titleW < maxLeftW - 28 && suffixToDraw) {
+        suffixToDraw = fitWithEllipsis(suffixToDraw, maxLeftW - titleW);
+      } else {
+        suffixToDraw = "";
+        titleToDraw = fitWithEllipsis(titleToDraw, maxLeftW);
+      }
+    }
+
+    page.drawText(titleToDraw, {
+      x: titleStartX,
+      y: cardY,
+      size,
+      font: fontRegular,
+      color: ink,
+    });
+
+    if (suffixToDraw) {
+      const drawnTitleW = fontRegular.widthOfTextAtSize(titleToDraw, size);
+      page.drawText(suffixToDraw, {
+        x: titleStartX + drawnTitleW,
+        y: cardY,
+        size,
+        font: fontRegular,
+        color: muted,
+      });
+    }
+
     page.drawText(statusText, {
-      x: Math.max(MARGIN_X + 12 + prefixW + 12, statusX),
+      x: Math.max(titleStartX + 12, statusX),
       y: cardY,
       size,
       font: statusFont,
@@ -299,7 +346,7 @@ export async function generateMemoPdf(
   };
 
   for (const row of approvalRows) {
-    drawApprovalCardRow(`Approval ${row.step}`, row.title, row.approvedAt);
+    drawApprovalCardRow(`Approval ${row.step}`, row.title, row.name, row.approvedAt);
   }
 
   cursorY = boxBottomY - 18;

@@ -31,6 +31,7 @@ export interface MemoDocumentSheetProps {
   approvers?: Array<{
     step: number;
     title: string;
+    name?: string | null;
     approvedAt?: string | null;
   }>;
   currentApprovalStep?: number;
@@ -95,7 +96,12 @@ export function MemoDocumentSheet({
   const textSizeClass = compact ? "text-[11px]" : "text-[13px]";
   const padClass = compact ? "p-4 sm:p-5" : "p-6 sm:p-8";
 
-  const approvalRows =
+  const approvalRows: Array<{
+    step: number;
+    title: string;
+    name?: string | null;
+    approvedAt?: string | null;
+  }> =
     approvers && approvers.length > 0
       ? approvers
       : [
@@ -186,6 +192,15 @@ export function MemoDocumentSheet({
                     Approval {row.step} :
                   </span>{" "}
                   <span className="text-[#141517]">{row.title || "-"}</span>
+                  {row.name?.trim() &&
+                    !(row.title || "")
+                      .toLowerCase()
+                      .includes(row.name.trim().toLowerCase()) && (
+                      <span className="text-[#575b61]">
+                        {" "}
+                        ({row.name.trim()})
+                      </span>
+                    )}
                 </div>
                 <div className={compact ? "text-[10px]" : "text-xs"}>
                   {renderApprovalStatus(

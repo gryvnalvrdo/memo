@@ -231,3 +231,78 @@ export function getTotalApprovalSteps(memo: {
   }
   return hasApprover3(memo) ? 3 : 2;
 }
+
+export interface MasterApproverNameLookup {
+  clusterName?: string;
+  step?: number;
+  title: string;
+  name: string;
+  email: string;
+}
+
+export function resolveApproverDisplayName(
+  approver: {
+    name?: string | null;
+    title?: string | null;
+    email?: string | null;
+  },
+  masterApprovers: readonly MasterApproverNameLookup[],
+  clusterName?: string | null
+): string {
+  const direct = approver.name?.trim();
+  if (direct) return direct;
+
+  const email = (approver.email ?? "").trim().toLowerCase();
+  const title = (approver.title ?? "").trim().toLowerCase();
+  const cluster = (clusterName ?? "").trim().toLowerCase();
+
+  const withName = masterApprovers.filter((m) => m.name.trim().length > 0);
+  if (withName.length === 0) return "";
+
+  if (email) {
+    if (cluster) {
+      const exactClusterEmail = withName.find(
+        (m) =>
+          m.email.trim().toLowerCase() === email &&
+          (m.clusterName ?? "").trim().toLowerCase() === cluster
+      );
+      if (exactClusterEmail) return exactClusterEmail.name.trim();
+    }
+    const byEmail = withName.find((m) => m.email.trim().toLowerCase() === email);
+    if (byEmail) return byEmail.name.trim();
+  }
+
+  if (title) {
+    if (cluster) {
+      const exactClusterTitle = withName.find(
+        (m) =>
+          m.title.trim().toLowerCase() === title &&
+          (m.clusterName ?? "").trim().toLowerCase() === cluster
+      );
+      if (exactClusterTitle) return exactClusterTitle.name.trim();
+    }
+    const matchingTitleNames = new Set(
+      withName
+        .filter((m) => m.title.trim().toLowerCase() === title)
+        .map((m) => m.name.trim())
+    );
+    if (matchingTitleNames.size === 1) {
+      return Array.from(matchingTitleNames)[0];
+    }
+  }
+
+  return "";
+}
+
+export function formatApproverTitleWithName(
+  title: string,
+  name?: string | null
+): string {
+  const cleanTitle = title.trim() || "-";
+  const cleanName = name?.trim() ?? "";
+  if (!cleanName) return cleanTitle;
+  if (cleanTitle.toLowerCase().includes(cleanName.toLowerCase())) {
+    return cleanTitle;
+  }
+  return `${cleanTitle} (${cleanName})`;
+}

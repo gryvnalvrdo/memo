@@ -2,8 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { MemoStatus } from "@prisma/client";
 import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
-import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
-import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
+import {
+  formatMemoNumber,
+  formatSuratParty,
+  resolveApproverDisplayName,
+} from "@/lib/constants";
+import {
+  getAppSettingsCached,
+  getMasterDataCached,
+  invalidateMemosCache,
+} from "@/lib/master-data";
 import { buildDecimal, parseMemoFormData } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
@@ -34,7 +42,7 @@ export async function GET(
     return NextResponse.json({ error: "ID memo tidak valid." }, { status: 400 });
   }
 
-  const [memo, settings] = await Promise.all([
+  const [memo, settings, masterData] = await Promise.all([
     prisma.memo.findUnique({
       where: { id: memoId },
       include: {
@@ -57,15 +65,24 @@ export async function GET(
       },
     }),
     getAppSettingsCached(),
+    getMasterDataCached(),
   ]);
 
   if (!memo) {
     return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
   }
 
+  const serialized = serializeMemo(memo);
+  if (serialized.approvers) {
+    serialized.approvers = serialized.approvers.map((a) => ({
+      ...a,
+      name: resolveApproverDisplayName(a, masterData.approvers, memo.cluster),
+    }));
+  }
+
   return NextResponse.json(
     {
-      memo: serializeMemo(memo),
+      memo: serialized,
       settings,
     },
     {
