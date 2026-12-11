@@ -21,9 +21,9 @@ export const metadata: Metadata = {
   description:
     "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
   icons: {
-    icon: [{ url: "/gmm-logo.jpg", type: "image/jpeg" }],
-    shortcut: ["/gmm-logo.jpg"],
-    apple: [{ url: "/gmm-logo.jpg", type: "image/jpeg" }],
+    icon: [{ url: "/gmm-logo.png", type: "image/png" }],
+    shortcut: ["/gmm-logo.png"],
+    apple: [{ url: "/gmm-logo.png", type: "image/png" }],
   },
   openGraph: {
     title: "Memo GMM",
@@ -31,14 +31,14 @@ export const metadata: Metadata = {
       "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
     siteName: "Memo GMM",
     type: "website",
-    images: [{ url: "/gmm-logo.jpg", alt: "Logo Memo GMM" }],
+    images: [{ url: "/gmm-logo.png", alt: "Logo Memo GMM" }],
   },
   twitter: {
     card: "summary",
     title: "Memo GMM",
     description:
       "Portal Pengajuan dan Persetujuan Memo Internal PT Global Megaputra Mandiri",
-    images: ["/gmm-logo.jpg"],
+    images: ["/gmm-logo.png"],
   },
 };
 
