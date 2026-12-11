@@ -150,21 +150,9 @@ export function DashboardClient({
       accentText: counts.revision > 0 ? "text-[#8f5109]" : "text-[#141517]",
     },
     {
-      key: "PENDING_APPROVAL_1",
-      label: "Menunggu Atasan 1",
-      count: counts.pending1,
-      accentText: "text-[#141517]",
-    },
-    {
-      key: "PENDING_APPROVAL_2",
-      label: "Menunggu Atasan 2",
-      count: counts.pending2,
-      accentText: "text-[#141517]",
-    },
-    {
-      key: "PENDING_APPROVAL_3",
-      label: "Menunggu Atasan 3+",
-      count: counts.pending3,
+      key: "IN_PROGRESS",
+      label: "Menunggu Atasan",
+      count: counts.pending1 + counts.pending2 + counts.pending3,
       accentText: "text-[#141517]",
     },
     {
@@ -172,6 +160,12 @@ export function DashboardClient({
       label: "Disetujui",
       count: counts.approved,
       accentText: "text-[#17573e]",
+    },
+    {
+      key: "REJECTED",
+      label: "Ditolak",
+      count: counts.rejected,
+      accentText: counts.rejected > 0 ? "text-[#8f2d2d]" : "text-[#141517]",
     },
   ];
 
@@ -196,7 +190,7 @@ export function DashboardClient({
       </div>
 
       {/* Bilah Metrik Terpadu */}
-      <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-2 divide-y divide-[#e5e5e0] overflow-hidden rounded-lg border border-[#e5e5e0] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {metricSegments.map((seg) => {
           const isSelected = statusFilter === seg.key;
           return (
