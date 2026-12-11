@@ -9,7 +9,11 @@ import {
   resolveApproversFromMemo,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
+import {
+  checkRateLimitPersistent,
+  getClientIp,
+  verifySameOrigin,
+} from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
 
 export async function POST(
@@ -31,7 +35,11 @@ export async function POST(
   }
   const memoId = BigInt(id);
 
-  const limit = checkRateLimit(`remind:${id}:${user.id.toString()}`, 5, 10 * 60 * 1000);
+  const limit = await checkRateLimitPersistent(
+    `remind:${id}:${user.id.toString()}`,
+    5,
+    10 * 60 * 1000
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       {
@@ -71,6 +79,26 @@ export async function POST(
 
   const settings = await getAppSettingsCached();
 
+  let dispatchInfo;
+  try {
+    dispatchInfo = await issueStepTokenAndDispatchEmail({
+      memoId,
+      step,
+      approverEmail,
+      approverTitle,
+      companyName: settings.companyName,
+      isReminder: true,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "MEMO_STATUS_CHANGED") {
+      return NextResponse.json(
+        { error: "Status memo telah berubah. Pengingat tidak dapat dikirim." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
+
   await prisma.approvalLog.create({
     data: {
       memoId,
@@ -93,15 +121,6 @@ export async function POST(
     targetLabel: memo.nomorSurat,
     summary: `Mengirim pengingat persetujuan Atasan ${step} (${approverTitle}) untuk ${memo.nomorSurat}.`,
     ipAddress: getClientIp(request),
-  });
-
-  const dispatchInfo = await issueStepTokenAndDispatchEmail({
-    memoId,
-    step,
-    approverEmail,
-    approverTitle,
-    companyName: settings.companyName,
-    isReminder: true,
   });
 
   const refreshed = await prisma.memo.findUniqueOrThrow({

@@ -1,5 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { MemoDetailClient } from "@/components/MemoDetailClient";
+import { getSessionUser } from "@/lib/auth";
 import { resolveApproverDisplayName } from "@/lib/constants";
 import { getAppSettingsCached, getMasterDataCached } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
@@ -14,6 +15,9 @@ export default async function MemoDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ devLink?: string }>;
 }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?expired=1");
+
   const { id } = await params;
   const resolvedSearch = await searchParams;
   if (!/^\d+$/.test(id)) notFound();

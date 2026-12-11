@@ -56,8 +56,15 @@ export function isSmtpConfigured(): boolean {
 
 let cachedTransporter: {
   key: string;
-  transporter: nodemailer.Transporter;
+  transporter: ReturnType<typeof nodemailer.createTransport>;
 } | null = null;
+
+function isSafeRecipientEmail(email: string): boolean {
+  const trimmed = email.trim();
+  if (!trimmed || trimmed.length > 254) return false;
+  if (/[\r\n\0,;<>()[\]"\\\s]/.test(trimmed)) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}
 
 function createTransporter() {
   const user = getGmailUser();
@@ -80,6 +87,8 @@ function createTransporter() {
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
       socketTimeout: 15_000,
+      disableFileAccess: true,
+      disableUrlAccess: true,
       auth: { user, pass },
     } as SMTPPool.Options,
     {
@@ -193,6 +202,11 @@ export async function sendApprovalRequestEmail(params: {
     return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
   }
 
+  const recipient = params.to.trim();
+  if (!isSafeRecipientEmail(recipient)) {
+    return { sent: false, skipped: false, reason: "Alamat email penerima tidak valid." };
+  }
+
   const baseUrl = getAppBaseUrl();
   const reviewUrl = `${baseUrl}/approve/${encodeURIComponent(params.rawToken)}`;
 
@@ -299,7 +313,7 @@ export async function sendApprovalRequestEmail(params: {
     await transporter.sendMail({
       from: getFromAddress(),
       replyTo: getReplyToAddress(),
-      to: params.to,
+      to: recipient,
       subject,
       text,
       html,
@@ -332,6 +346,11 @@ export async function sendPreviousApproverFyiEmail(params: {
   const transporter = createTransporter();
   if (!transporter) {
     return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  const recipient = params.to.trim();
+  if (!isSafeRecipientEmail(recipient)) {
+    return { sent: false, skipped: false, reason: "Alamat email penerima tidak valid." };
   }
 
   const isRevision = params.action === "REVISION";
@@ -391,7 +410,7 @@ export async function sendPreviousApproverFyiEmail(params: {
     await transporter.sendMail({
       from: getFromAddress(),
       replyTo: getReplyToAddress(),
-      to: params.to,
+      to: recipient,
       subject,
       text,
       html,
@@ -418,11 +437,16 @@ export async function sendTestEmail(to: string, companyName: string): Promise<Em
     return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
   }
 
+  const recipient = to.trim();
+  if (!isSafeRecipientEmail(recipient)) {
+    return { sent: false, skipped: false, reason: "Alamat email tujuan tidak valid." };
+  }
+
   try {
     await transporter.sendMail({
       from: getFromAddress(),
       replyTo: getReplyToAddress(),
-      to,
+      to: recipient,
       subject: `[Uji Coba Email] Sistem Memo Internal - ${companyName}`,
       text: `Koneksi Gmail SMTP berhasil. Sistem Memo Internal (${companyName}) siap mengirim notifikasi persetujuan otomatis.`,
       html: `

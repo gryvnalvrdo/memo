@@ -200,7 +200,18 @@ export async function POST(request: NextRequest) {
       create: { id: 1, lastNumber: 1 },
     });
 
-    const seq = counter.lastNumber;
+    const agg = await tx.memo.aggregate({
+      _max: { sequenceNumber: true },
+    });
+    const maxExisting = agg._max.sequenceNumber ?? 0;
+    let seq = counter.lastNumber;
+    if (seq <= maxExisting) {
+      seq = maxExisting + 1;
+      await tx.memoCounter.update({
+        where: { id: 1 },
+        data: { lastNumber: seq },
+      });
+    }
     const nomorSurat = formatMemoNumber(
       seq,
       settings.memoPrefix,

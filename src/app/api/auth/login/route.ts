@@ -45,6 +45,20 @@ export async function POST(request: NextRequest) {
   }
 
   const email = parsed.data.email.toLowerCase();
+  const emailLimit = await checkRateLimitPersistent(
+    `login-email:${email}`,
+    10,
+    15 * 60 * 1000
+  );
+  if (!emailLimit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Akun ini sementara dikunci karena terlalu banyak percobaan login gagal. Coba lagi dalam ${emailLimit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
   const user = await prisma.user.findUnique({
     where: { email },
   });

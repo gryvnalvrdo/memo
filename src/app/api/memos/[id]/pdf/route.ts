@@ -35,6 +35,7 @@ export async function GET(
     if (
       !tokenRow ||
       tokenRow.memoId !== memoId ||
+      tokenRow.usedAt !== null ||
       tokenRow.revokedAt !== null ||
       tokenRow.expiresAt < new Date()
     ) {

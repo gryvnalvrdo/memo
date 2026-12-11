@@ -79,61 +79,92 @@ export async function POST(
   const clientIp = getClientIp(request);
   const now = new Date();
 
-  const updated = await prisma.$transaction(async (tx) => {
-    await tx.approvalToken.updateMany({
-      where: {
-        memoId,
-        usedAt: null,
-        revokedAt: null,
-      },
-      data: { revokedAt: now },
-    });
-
-    await tx.approvalLog.create({
-      data: {
-        memoId,
-        actorName: user.name,
-        actorEmail: user.email,
-        action: LogAction.WITHDRAWN,
-        note: reason || "Pengiriman memo ditarik kembali ke draf oleh HRD.",
-        ipAddress: clientIp,
-      },
-    });
-
-    await tx.memoApprover.updateMany({
-      where: { memoId },
-      data: { approvedAt: null },
-    });
-
-    return tx.memo.update({
-      where: { id: memoId },
-      data: {
-        status: MemoStatus.DRAFT,
-        currentApprovalStep: 0,
-        approver1ApprovedAt: null,
-        approver2ApprovedAt: null,
-        approver3ApprovedAt: null,
-      },
-      include: {
-        approvers: {
-          orderBy: { step: "asc" },
-        },
-        attachments: {
-          select: {
-            id: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            createdAt: true,
+  let updated;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      const claim = await tx.memo.updateMany({
+        where: {
+          id: memoId,
+          status: {
+            in: [
+              MemoStatus.PENDING_APPROVAL_1,
+              MemoStatus.PENDING_APPROVAL_2,
+              MemoStatus.PENDING_APPROVAL_3,
+            ],
           },
-          orderBy: { createdAt: "asc" },
         },
-        logs: {
-          orderBy: { createdAt: "asc" },
+        data: {
+          status: MemoStatus.DRAFT,
+          currentApprovalStep: 0,
+          approver1ApprovedAt: null,
+          approver2ApprovedAt: null,
+          approver3ApprovedAt: null,
         },
-      },
+      });
+
+      if (claim.count !== 1) {
+        throw new Error("MEMO_STATUS_CHANGED");
+      }
+
+      await tx.approvalToken.updateMany({
+        where: {
+          memoId,
+          usedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+
+      await tx.approvalLog.create({
+        data: {
+          memoId,
+          actorName: user.name,
+          actorEmail: user.email,
+          action: LogAction.WITHDRAWN,
+          note: reason || "Pengiriman memo ditarik kembali ke draf oleh HRD.",
+          ipAddress: clientIp,
+        },
+      });
+
+      await tx.memoApprover.updateMany({
+        where: { memoId },
+        data: { approvedAt: null },
+      });
+
+      return tx.memo.findUniqueOrThrow({
+        where: { id: memoId },
+        include: {
+          approvers: {
+            orderBy: { step: "asc" },
+          },
+          attachments: {
+            select: {
+              id: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+          logs: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      });
     });
-  });
+  } catch (err) {
+    if (err instanceof Error && err.message === "MEMO_STATUS_CHANGED") {
+      return NextResponse.json(
+        {
+          error:
+            "Status memo telah berubah. Hanya memo yang menunggu persetujuan yang dapat ditarik ke draf.",
+        },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   invalidateMemosCache();
 

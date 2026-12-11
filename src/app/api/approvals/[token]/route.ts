@@ -25,7 +25,10 @@ import {
   hashToken,
   verifySameOrigin,
 } from "@/lib/security";
-import { serializeMemo } from "@/lib/serializers";
+import {
+  sanitizeMemoForApprover,
+  serializeMemo,
+} from "@/lib/serializers";
 import { approvalActionSchema } from "@/lib/validation";
 
 function expectedStatusForStep(step: number): MemoStatus | null {
@@ -87,34 +90,45 @@ export async function GET(
   const settings = await getAppSettingsCached();
   const companyName = settings.companyName;
 
+  const noStoreHeaders = { "Cache-Control": "private, no-store" };
+
   if (tokenRow.usedAt) {
-    return NextResponse.json({
-      status: "USED",
-      companyName,
-      step: tokenRow.step,
-      approverTitle: tokenRow.approverTitle,
-      nomorSurat: tokenRow.memo.nomorSurat,
-    });
+    return NextResponse.json(
+      {
+        status: "USED",
+        companyName,
+        step: tokenRow.step,
+        approverTitle: tokenRow.approverTitle,
+        nomorSurat: tokenRow.memo.nomorSurat,
+      },
+      { headers: noStoreHeaders }
+    );
   }
 
   if (tokenRow.revokedAt) {
-    return NextResponse.json({
-      status: "REVOKED",
-      companyName,
-      step: tokenRow.step,
-      approverTitle: tokenRow.approverTitle,
-      nomorSurat: tokenRow.memo.nomorSurat,
-    });
+    return NextResponse.json(
+      {
+        status: "REVOKED",
+        companyName,
+        step: tokenRow.step,
+        approverTitle: tokenRow.approverTitle,
+        nomorSurat: tokenRow.memo.nomorSurat,
+      },
+      { headers: noStoreHeaders }
+    );
   }
 
   if (tokenRow.expiresAt < new Date()) {
-    return NextResponse.json({
-      status: "EXPIRED",
-      companyName,
-      step: tokenRow.step,
-      approverTitle: tokenRow.approverTitle,
-      nomorSurat: tokenRow.memo.nomorSurat,
-    });
+    return NextResponse.json(
+      {
+        status: "EXPIRED",
+        companyName,
+        step: tokenRow.step,
+        approverTitle: tokenRow.approverTitle,
+        nomorSurat: tokenRow.memo.nomorSurat,
+      },
+      { headers: noStoreHeaders }
+    );
   }
 
   const isValidPending =
@@ -122,25 +136,31 @@ export async function GET(
     getPendingStepFromMemo(tokenRow.memo) === tokenRow.step;
 
   if (!isValidPending) {
-    return NextResponse.json({
-      status: "REVOKED",
-      companyName,
-      step: tokenRow.step,
-      approverTitle: tokenRow.approverTitle,
-      nomorSurat: tokenRow.memo.nomorSurat,
-    });
+    return NextResponse.json(
+      {
+        status: "REVOKED",
+        companyName,
+        step: tokenRow.step,
+        approverTitle: tokenRow.approverTitle,
+        nomorSurat: tokenRow.memo.nomorSurat,
+      },
+      { headers: noStoreHeaders }
+    );
   }
 
   const totalSteps = resolveApproversFromMemo(tokenRow.memo).length;
 
-  return NextResponse.json({
-    status: "VALID",
-    companyName,
-    step: tokenRow.step,
-    totalSteps,
-    approverTitle: tokenRow.approverTitle,
-    memo: serializeMemo(tokenRow.memo),
-  });
+  return NextResponse.json(
+    {
+      status: "VALID",
+      companyName,
+      step: tokenRow.step,
+      totalSteps,
+      approverTitle: tokenRow.approverTitle,
+      memo: sanitizeMemoForApprover(serializeMemo(tokenRow.memo)),
+    },
+    { headers: noStoreHeaders }
+  );
 }
 
 export async function POST(

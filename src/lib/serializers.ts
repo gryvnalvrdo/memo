@@ -246,6 +246,20 @@ export function serializeMemo(
   };
 }
 
+export function sanitizeMemoForApprover(memo: SerializedMemo): SerializedMemo {
+  return {
+    ...memo,
+    approver1Email: "",
+    approver2Email: "",
+    approver3Email: null,
+    approvers: memo.approvers?.map((a) => ({
+      ...a,
+      email: "",
+    })),
+    logs: undefined,
+  };
+}
+
 export function serializeSettings(setting: AppSetting) {
   return {
     companyName: setting.companyName,

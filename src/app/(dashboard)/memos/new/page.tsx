@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { MemoForm } from "@/components/MemoForm";
 import { getSessionUser } from "@/lib/auth";
 import {
@@ -53,8 +54,10 @@ function resolveClusterApproverChain(
 }
 
 export default async function NewMemoPage() {
-  const [user, settings, lastNumber, masterData] = await Promise.all([
-    getSessionUser(),
+  const user = await getSessionUser();
+  if (!user) redirect("/login?expired=1");
+
+  const [settings, lastNumber, masterData] = await Promise.all([
     getAppSettingsCached(),
     getMemoCounterCached(),
     getActiveMasterDataCached(),

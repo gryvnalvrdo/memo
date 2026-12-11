@@ -16,11 +16,13 @@ export default async function EditMemoPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?expired=1");
+
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
 
-  const [user, memo, settings, masterData] = await Promise.all([
-    getSessionUser(),
+  const [memo, settings, masterData] = await Promise.all([
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {

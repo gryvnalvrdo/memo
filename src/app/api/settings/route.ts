@@ -16,7 +16,12 @@ import {
   invalidateUsersListCache,
 } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
+import {
+  checkRateLimit,
+  checkRateLimitPersistent,
+  getClientIp,
+  verifySameOrigin,
+} from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
 import {
   changePasswordSchema,
@@ -94,6 +99,20 @@ export async function PATCH(request: NextRequest) {
   const clientIp = getClientIp(request);
 
   if (body.mode === "password") {
+    const pwdLimit = await checkRateLimitPersistent(
+      `password-change:${user.id.toString()}`,
+      10,
+      15 * 60 * 1000
+    );
+    if (!pwdLimit.allowed) {
+      return NextResponse.json(
+        {
+          error: `Terlalu banyak percobaan ubah kata sandi. Coba lagi dalam ${pwdLimit.retryAfterSec} detik.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const parsedPwd = changePasswordSchema.safeParse(body);
     if (!parsedPwd.success) {
       return NextResponse.json(

@@ -167,6 +167,47 @@ export async function PATCH(
   let updated;
   try {
     updated = await prisma.$transaction(async (tx) => {
+      const claim = await tx.memo.updateMany({
+        where: {
+          id: memoId,
+          status: {
+            in: [MemoStatus.DRAFT, MemoStatus.REVISION_REQUESTED],
+          },
+        },
+        data: {
+          nomorSurat,
+          divisi: data.divisi.trim().toUpperCase(),
+          cluster: data.cluster,
+          tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
+          bulanSurat: data.bulanSurat,
+          tahunSurat: data.tahunSurat,
+          ditujukanUnit: data.ditujukanUnit.trim(),
+          ditujukanScope: data.ditujukanScope,
+          suratDitujukan,
+          dariUnit: data.dariUnit.trim(),
+          dariScope: data.dariScope,
+          suratDari,
+          perihalSurat: data.perihalSurat,
+          pengantar: data.pengantar,
+          kategoriBiaya: data.kategoriBiaya,
+          totalBiaya: buildDecimal(data.totalBiaya),
+          isiTujuan: data.isiTujuan,
+          closingText:
+            data.closingText || existing.closingText || settings.closingText,
+          createdByName: data.createdByName || existing.createdByName,
+          approver1Title: firstApprover.title,
+          approver1Email: firstApprover.email,
+          approver2Title: secondApprover?.title ?? "",
+          approver2Email: secondApprover?.email ?? "",
+          approver3Title: thirdApprover?.title || null,
+          approver3Email: thirdApprover?.email || null,
+        },
+      });
+
+      if (claim.count !== 1) {
+        throw new Error("MEMO_STATUS_CHANGED");
+      }
+
       if (removeAttachment) {
         await tx.memoAttachment.deleteMany({ where: { memoId } });
       } else if (removeAttachmentIds.length > 0) {
@@ -207,36 +248,8 @@ export async function PATCH(
         })),
       });
 
-      return tx.memo.update({
+      return tx.memo.findUniqueOrThrow({
         where: { id: memoId },
-        data: {
-          nomorSurat,
-          divisi: data.divisi.trim().toUpperCase(),
-          cluster: data.cluster,
-          tanggalSurat: new Date(`${data.tanggalSurat}T00:00:00.000Z`),
-          bulanSurat: data.bulanSurat,
-          tahunSurat: data.tahunSurat,
-          ditujukanUnit: data.ditujukanUnit.trim(),
-          ditujukanScope: data.ditujukanScope,
-          suratDitujukan,
-          dariUnit: data.dariUnit.trim(),
-          dariScope: data.dariScope,
-          suratDari,
-          perihalSurat: data.perihalSurat,
-          pengantar: data.pengantar,
-          kategoriBiaya: data.kategoriBiaya,
-          totalBiaya: buildDecimal(data.totalBiaya),
-          isiTujuan: data.isiTujuan,
-          closingText:
-            data.closingText || existing.closingText || settings.closingText,
-          createdByName: data.createdByName || existing.createdByName,
-          approver1Title: firstApprover.title,
-          approver1Email: firstApprover.email,
-          approver2Title: secondApprover?.title ?? "",
-          approver2Email: secondApprover?.email ?? "",
-          approver3Title: thirdApprover?.title || null,
-          approver3Email: thirdApprover?.email || null,
-        },
         include: {
           approvers: {
             orderBy: { step: "asc" },
@@ -258,6 +271,15 @@ export async function PATCH(
       });
     });
   } catch (err) {
+    if (err instanceof Error && err.message === "MEMO_STATUS_CHANGED") {
+      return NextResponse.json(
+        {
+          error:
+            "Status memo telah berubah. Hanya memo berstatus Draf atau Perlu Revisi yang dapat diubah.",
+        },
+        { status: 409 }
+      );
+    }
     if (err instanceof Error && err.message === "TOO_MANY_ATTACHMENTS") {
       return NextResponse.json(
         { error: "Maksimal 5 berkas lampiran per memo." },
@@ -318,7 +340,15 @@ export async function DELETE(
     );
   }
 
-  await prisma.memo.delete({ where: { id: memoId } });
+  const deleted = await prisma.memo.deleteMany({
+    where: { id: memoId, status: MemoStatus.DRAFT },
+  });
+  if (deleted.count !== 1) {
+    return NextResponse.json(
+      { error: "Hanya memo berstatus Draf yang dapat dihapus." },
+      { status: 409 }
+    );
+  }
   invalidateMemosCache();
   await recordAuditLog({
     category: "MEMO",

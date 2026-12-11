@@ -11,7 +11,11 @@ import {
   resolveApproversFromMemo,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
-import { getClientIp, verifySameOrigin } from "@/lib/security";
+import {
+  checkRateLimitPersistent,
+  getClientIp,
+  verifySameOrigin,
+} from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
 
 export async function POST(
@@ -25,6 +29,18 @@ export async function POST(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const submitLimit = await checkRateLimitPersistent(
+    `submit:${user.id.toString()}`,
+    30,
+    15 * 60 * 1000
+  );
+  if (!submitLimit.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak pengiriman memo berturut-turut. Coba lagi sebentar lagi." },
+      { status: 429 }
+    );
   }
 
   const { id } = await context.params;
@@ -76,72 +92,105 @@ export async function POST(
 
   const settings = await getAppSettingsCached();
 
-  const updatedMemo = await prisma.$transaction(async (tx) => {
-    await tx.approvalToken.updateMany({
-      where: { memoId, usedAt: null, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+  let updatedMemo;
+  try {
+    updatedMemo = await prisma.$transaction(async (tx) => {
+      const claim = await tx.memo.updateMany({
+        where: {
+          id: memoId,
+          status: existing.status,
+        },
+        data: {
+          status: MemoStatus.PENDING_APPROVAL_1,
+          currentApprovalStep: 1,
+          approver1ApprovedAt: null,
+          approver2ApprovedAt: null,
+          approver3ApprovedAt: null,
+          ...(isResubmission ? { revisionCount: { increment: 1 } } : {}),
+        },
+      });
 
-    await tx.memoApprover.updateMany({
-      where: { memoId },
-      data: { approvedAt: null },
-    });
+      if (claim.count !== 1) {
+        throw new Error("MEMO_STATUS_CHANGED");
+      }
 
-    const memo = await tx.memo.update({
-      where: { id: memoId },
-      data: {
-        status: MemoStatus.PENDING_APPROVAL_1,
-        currentApprovalStep: 1,
-        approver1ApprovedAt: null,
-        approver2ApprovedAt: null,
-        approver3ApprovedAt: null,
-        ...(isResubmission ? { revisionCount: { increment: 1 } } : {}),
-        logs: {
-          create: {
-            step: 1,
-            actorName: user.name,
-            actorEmail: user.email,
-            action: isResubmission ? LogAction.RESUBMITTED : LogAction.SUBMITTED,
-            note: isResubmission
-              ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${firstApprover.title}).`
-              : `Memo dikirim ke Atasan 1 (${firstApprover.title}).`,
-            ipAddress: clientIp,
+      await tx.approvalToken.updateMany({
+        where: { memoId, usedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      await tx.memoApprover.updateMany({
+        where: { memoId },
+        data: { approvedAt: null },
+      });
+
+      await tx.approvalLog.create({
+        data: {
+          memoId,
+          step: 1,
+          actorName: user.name,
+          actorEmail: user.email,
+          action: isResubmission ? LogAction.RESUBMITTED : LogAction.SUBMITTED,
+          note: isResubmission
+            ? `Memo direvisi dan diajukan ulang dari Atasan 1 (${firstApprover.title}).`
+            : `Memo dikirim ke Atasan 1 (${firstApprover.title}).`,
+          ipAddress: clientIp,
+        },
+      });
+
+      return tx.memo.findUniqueOrThrow({
+        where: { id: memoId },
+        include: {
+          approvers: {
+            orderBy: { step: "asc" },
+          },
+          attachments: {
+            select: {
+              id: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+          logs: {
+            orderBy: { createdAt: "asc" },
           },
         },
-      },
-      include: {
-        approvers: {
-          orderBy: { step: "asc" },
-        },
-        attachments: {
-          select: {
-            id: true,
-            fileName: true,
-            mimeType: true,
-            fileSize: true,
-            createdAt: true,
-          },
-          orderBy: { createdAt: "asc" },
-        },
-        logs: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
+      });
     });
-
-    return memo;
-  });
+  } catch (err) {
+    if (err instanceof Error && err.message === "MEMO_STATUS_CHANGED") {
+      return NextResponse.json(
+        { error: "Memo sudah dikirim atau statusnya baru saja berubah." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   invalidateMemosCache();
 
-  const preparedDispatch = await issueApprovalToken({
-    memoId,
-    step: 1,
-    approverEmail: firstApprover.email,
-    approverTitle: firstApprover.title,
-    companyName: settings.companyName,
-    isResubmission,
-  });
+  let preparedDispatch;
+  try {
+    preparedDispatch = await issueApprovalToken({
+      memoId,
+      step: 1,
+      approverEmail: firstApprover.email,
+      approverTitle: firstApprover.title,
+      companyName: settings.companyName,
+      isResubmission,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "MEMO_STATUS_CHANGED") {
+      return NextResponse.json(
+        { error: "Status memo berubah sebelum tautan persetujuan diterbitkan." },
+        { status: 409 }
+      );
+    }
+    throw err;
+  }
 
   after(async () => {
     await recordAuditLog({

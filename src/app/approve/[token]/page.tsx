@@ -5,7 +5,7 @@ import { getAppSettingsCached } from "@/lib/master-data";
 import { resolveApproversFromMemo } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/security";
-import { serializeMemo } from "@/lib/serializers";
+import { sanitizeMemoForApprover, serializeMemo } from "@/lib/serializers";
 
 export const dynamic = "force-dynamic";
 
@@ -136,7 +136,7 @@ export default async function ApproveTokenPage({
       step={tokenRow.step}
       totalSteps={resolveApproversFromMemo(tokenRow.memo).length}
       approverTitle={tokenRow.approverTitle}
-      memo={serializeMemo(tokenRow.memo)}
+      memo={sanitizeMemoForApprover(serializeMemo(tokenRow.memo))}
       initialIntent={resolvedSearch.intent}
     />
   );

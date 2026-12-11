@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -67,6 +67,37 @@ export function MemoDetailClient({
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawReason, setWithdrawReason] = useState("");
   const [printingPdf, setPrintingPdf] = useState(false);
+
+  useEffect(() => {
+    if (!isPendingApprovalStatus(memo.status)) return;
+    const step = memo.currentApprovalStep;
+    if (step < 1) return;
+    const hasEmailDispatchLog = memo.logs?.some(
+      (log) =>
+        log.step === step &&
+        (log.action === "EMAIL_SENT" || log.action === "EMAIL_FAILED")
+    );
+    if (hasEmailDispatchLog) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/memos/${memo.id}`, { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { memo?: SerializedMemo };
+        if (data.memo && !cancelled) {
+          setMemo(data.memo);
+        }
+      } catch {
+        // Abaikan jika refresh otomatis log email gagal sementara
+      }
+    }, 3500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [memo.id, memo.status, memo.currentApprovalStep, memo.logs]);
 
   const canEdit =
     memo.status === "DRAFT" || memo.status === "REVISION_REQUESTED";

@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { DashboardClient } from "@/components/DashboardClient";
+import { getSessionUser } from "@/lib/auth";
 import {
   getActiveMasterDataCached,
   getDashboardSnapshotCached,
@@ -7,6 +9,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?expired=1");
+
   const [snapshot, masterData] = await Promise.all([
     getDashboardSnapshotCached(),
     getActiveMasterDataCached(),

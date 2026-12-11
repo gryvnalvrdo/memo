@@ -251,16 +251,8 @@ export function verifySameOrigin(request: NextRequest | Request): boolean {
     }
   }
 
-  if (
-    secFetchSite &&
-    secFetchSite !== "same-origin" &&
-    secFetchSite !== "same-site" &&
-    secFetchSite !== "none"
-  ) {
-    return false;
-  }
-
-  return true;
+  // Tanpa Origin dan Referer, hanya izinkan same-origin dari Fetch Metadata
+  return secFetchSite === "same-origin";
 }
 
 export function signAttachmentAccess(attachmentId: bigint, memoId: bigint): string {

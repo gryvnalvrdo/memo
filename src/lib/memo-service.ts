@@ -2,6 +2,8 @@ import { LogAction, Prisma, type MemoApprover } from "@prisma/client";
 import { getAppBaseUrl } from "@/lib/app-url";
 import {
   formatApproverTitleWithName,
+  getPendingStepFromMemo,
+  isPendingApprovalStatus,
   resolveApproverDisplayName,
 } from "@/lib/constants";
 import { getMasterDataCached, invalidateMemosCache } from "@/lib/master-data";
@@ -309,6 +311,26 @@ export async function issueApprovalToken(
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
 
   const memo = await prisma.$transaction(async (tx) => {
+    const currentMemo = await tx.memo.findUniqueOrThrow({
+      where: { id: params.memoId },
+      include: {
+        approvers: {
+          orderBy: { step: "asc" },
+        },
+        attachments: {
+          select: { id: true, fileName: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+
+    if (
+      !isPendingApprovalStatus(currentMemo.status) ||
+      getPendingStepFromMemo(currentMemo) !== params.step
+    ) {
+      throw new Error("MEMO_STATUS_CHANGED");
+    }
+
     await tx.approvalToken.updateMany({
       where: {
         memoId: params.memoId,
@@ -329,18 +351,7 @@ export async function issueApprovalToken(
       },
     });
 
-    return tx.memo.findUniqueOrThrow({
-      where: { id: params.memoId },
-      include: {
-        approvers: {
-          orderBy: { step: "asc" },
-        },
-        attachments: {
-          select: { id: true, fileName: true },
-          orderBy: { createdAt: "asc" },
-        },
-      },
-    });
+    return currentMemo;
   });
 
   const showDevLink =
