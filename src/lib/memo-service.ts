@@ -15,7 +15,36 @@ export interface ParsedMemoPayload {
   data: ReturnType<typeof memoInputSchema.parse>;
   submitNow: boolean;
   removeAttachment: boolean;
-  attachment: (FileValidationResult & { buffer: Buffer }) | null;
+  removeAttachmentIds: bigint[];
+  attachments: Array<FileValidationResult & { buffer: Buffer }>;
+}
+
+function parseRemoveAttachmentIds(raw: string): bigint[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  let parts: string[] = [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        parts = parsed.map((v) => String(v));
+      }
+    } catch {
+      parts = [];
+    }
+  } else {
+    parts = trimmed.split(",");
+  }
+
+  const ids: bigint[] = [];
+  for (const part of parts) {
+    const clean = part.trim();
+    if (/^\d+$/.test(clean)) {
+      const id = BigInt(clean);
+      if (id > 0n) ids.push(id);
+    }
+  }
+  return ids;
 }
 
 export async function parseMemoFormData(
@@ -57,6 +86,9 @@ export async function parseMemoFormData(
 
   const submitNow = getString("submitNow") === "true";
   const removeAttachment = getString("removeAttachment") === "true";
+  const removeAttachmentIds = parseRemoveAttachmentIds(
+    getString("removeAttachmentIds")
+  );
 
   if (submitNow) {
     if (!parsed.data.approver1Email || !parsed.data.approver2Email) {
@@ -68,13 +100,23 @@ export async function parseMemoFormData(
     }
   }
 
-  let attachment: (FileValidationResult & { buffer: Buffer }) | null = null;
-  const fileEntry = formData.get("lampiran");
-  if (fileEntry instanceof File && fileEntry.size > 0) {
+  const fileEntries = formData
+    .getAll("lampiran")
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+
+  if (fileEntries.length > 5) {
+    return {
+      ok: false,
+      error: "Maksimal 5 berkas lampiran per memo.",
+    };
+  }
+
+  const attachments: Array<FileValidationResult & { buffer: Buffer }> = [];
+  for (const fileEntry of fileEntries) {
     if (fileEntry.size > 5 * 1024 * 1024) {
       return {
         ok: false,
-        error: "Ukuran file lampiran melebihi batas maksimal 5 MB.",
+        error: `Ukuran file "${fileEntry.name}" melebihi batas maksimal 5 MB.`,
       };
     }
     const arrayBuffer = await fileEntry.arrayBuffer();
@@ -83,7 +125,7 @@ export async function parseMemoFormData(
     if (!validated.ok) {
       return { ok: false, error: validated.error };
     }
-    attachment = { ...validated, buffer };
+    attachments.push({ ...validated, buffer });
   }
 
   return {
@@ -92,7 +134,8 @@ export async function parseMemoFormData(
       data: parsed.data,
       submitNow,
       removeAttachment,
-      attachment,
+      removeAttachmentIds,
+      attachments,
     },
   };
 }

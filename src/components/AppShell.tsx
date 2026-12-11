@@ -28,6 +28,7 @@ interface NotificationItem {
 interface AppShellProps {
   userName: string;
   userEmail: string;
+  userRole: "ADMIN" | "HRD";
   initialNotifications: NotificationItem[];
   initialUnreadCount: number;
   children: React.ReactNode;
@@ -71,6 +72,7 @@ function formatRelativeTime(iso: string): string {
 export function AppShell({
   userName,
   userEmail,
+  userRole,
   initialNotifications,
   initialUnreadCount,
   children,
@@ -265,8 +267,13 @@ export function AppShell({
               {initials}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium text-[#141517]">
-                {userName}
+              <div className="flex items-center gap-1.5">
+                <div className="truncate text-xs font-medium text-[#141517]">
+                  {userName}
+                </div>
+                <span className="shrink-0 rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[9px] font-semibold text-[#575b61]">
+                  {userRole === "ADMIN" ? "Admin" : "HRD"}
+                </span>
               </div>
               <div className="truncate text-[11px] text-[#787d85]">
                 {userEmail}

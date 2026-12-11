@@ -2,7 +2,7 @@ import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
+import { prisma, withDbRetry } from "@/lib/prisma";
 import { getSessionSecretBytes } from "@/lib/security";
 
 export const SESSION_COOKIE_NAME = "memo_session";
@@ -13,6 +13,7 @@ export interface SessionPayload {
   email: string;
   name: string;
   role: "ADMIN" | "HRD";
+  tokenVersion: number;
 }
 
 export async function createSessionJwt(payload: SessionPayload): Promise<string> {
@@ -21,6 +22,7 @@ export async function createSessionJwt(payload: SessionPayload): Promise<string>
     email: payload.email,
     name: payload.name,
     role: payload.role,
+    tv: payload.tokenVersion,
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(payload.userId)
@@ -41,6 +43,7 @@ export async function verifySessionJwt(
       typeof payload.sub !== "string" ||
       typeof payload.email !== "string" ||
       typeof payload.name !== "string" ||
+      typeof payload.tv !== "number" ||
       (payload.role !== "ADMIN" && payload.role !== "HRD")
     ) {
       return null;
@@ -50,6 +53,7 @@ export async function verifySessionJwt(
       email: payload.email,
       name: payload.name,
       role: payload.role,
+      tokenVersion: payload.tv,
     };
   } catch {
     return null;
@@ -57,26 +61,29 @@ export async function verifySessionJwt(
 }
 
 const getActiveUserByIdCached = unstable_cache(
-  async (userIdStr: string) => {
-    const userId = BigInt(userIdStr);
-    const user = await prisma.user.findFirst({
-      where: { id: userId, isActive: true },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-      },
-    });
-    if (!user) return null;
-    return {
-      id: user.id.toString(),
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    };
-  },
-  ["auth-user-v1"],
+  async (userIdStr: string) =>
+    withDbRetry(async () => {
+      const userId = BigInt(userIdStr);
+      const user = await prisma.user.findFirst({
+        where: { id: userId, isActive: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          tokenVersion: true,
+        },
+      });
+      if (!user) return null;
+      return {
+        id: user.id.toString(),
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        tokenVersion: user.tokenVersion,
+      };
+    }),
+  ["auth-user-v2"],
   { revalidate: 60, tags: ["auth-users"] }
 );
 
@@ -94,12 +101,15 @@ export const getSessionUser = cache(async () => {
 
   try {
     const cached = await getActiveUserByIdCached(parsed.userId);
-    if (!cached) return null;
+    if (!cached || cached.tokenVersion !== parsed.tokenVersion) {
+      return null;
+    }
     return {
       id: BigInt(cached.id),
       email: cached.email,
       name: cached.name,
       role: cached.role,
+      tokenVersion: cached.tokenVersion,
     };
   } catch {
     return null;

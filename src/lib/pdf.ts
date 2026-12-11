@@ -339,9 +339,11 @@ export async function generateMemoPdf(
   drawKeyValueRow("Isi / Tujuan", memo.isiTujuan);
 
   const attachmentDisplay =
-    memo.attachments.length > 0
-      ? memo.attachments.map((a) => a.fileName).join(", ")
-      : "-";
+    memo.attachments.length === 0
+      ? "-"
+      : memo.attachments.length === 1
+        ? memo.attachments[0].fileName
+        : memo.attachments.map((a) => `- ${a.fileName}`).join("\n");
   drawKeyValueRow("Lampiran", attachmentDisplay);
 
   drawLightRule(6, 16);

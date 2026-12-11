@@ -39,6 +39,12 @@ export async function PATCH(
       { status: 401 }
     );
   }
+  if (user.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Hanya Admin HRD yang diizinkan melakukan perubahan Data Master." },
+      { status: 403 }
+    );
+  }
 
   const { entity: rawEntity, id: rawId } = await context.params;
   const entity = parseMasterEntity(rawEntity);
@@ -363,6 +369,12 @@ export async function DELETE(
     return NextResponse.json(
       { error: "Tidak terautentikasi." },
       { status: 401 }
+    );
+  }
+  if (user.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Hanya Admin HRD yang diizinkan melakukan perubahan Data Master." },
+      { status: 403 }
     );
   }
 

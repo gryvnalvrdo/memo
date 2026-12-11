@@ -19,6 +19,7 @@ export default async function DashboardLayout({
     <AppShell
       userName={user.name}
       userEmail={user.email}
+      userRole={user.role}
       initialNotifications={notifications.slice(0, 15)}
       initialUnreadCount={unreadCount}
     >

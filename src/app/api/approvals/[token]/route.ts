@@ -9,7 +9,7 @@ import {
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
 import {
-  checkRateLimit,
+  checkRateLimitPersistent,
   getClientIp,
   hashToken,
   verifySameOrigin,
@@ -22,7 +22,11 @@ export async function GET(
   context: { params: Promise<{ token: string }> }
 ) {
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`approve-get:${ip}`, 60, 5 * 60 * 1000);
+  const limit = await checkRateLimitPersistent(
+    `approve-get:${ip}`,
+    60,
+    5 * 60 * 1000
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan. Coba lagi nanti." },
@@ -125,7 +129,11 @@ export async function POST(
   }
 
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`approve-post:${ip}`, 30, 5 * 60 * 1000);
+  const limit = await checkRateLimitPersistent(
+    `approve-post:${ip}`,
+    30,
+    5 * 60 * 1000
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak permintaan. Coba lagi nanti." },

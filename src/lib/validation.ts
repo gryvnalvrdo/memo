@@ -196,3 +196,40 @@ export const masterApproverSchema = z.object({
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
 });
+
+export const withdrawMemoSchema = z.object({
+  reason: z.string().trim().max(500).optional().default(""),
+});
+
+export const profileUpdateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama minimal 2 karakter.")
+    .max(120, "Nama terlalu panjang."),
+});
+
+export const userCreateSchema = z.object({
+  email: z.string().trim().email("Format email tidak valid.").max(160),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nama minimal 2 karakter.")
+    .max(120, "Nama terlalu panjang."),
+  role: z.enum(["ADMIN", "HRD"]),
+  password: z
+    .string()
+    .min(8, "Kata sandi minimal 8 karakter.")
+    .max(128, "Kata sandi terlalu panjang."),
+});
+
+export const userUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(120).optional(),
+  role: z.enum(["ADMIN", "HRD"]).optional(),
+  isActive: z.boolean().optional(),
+  newPassword: z
+    .string()
+    .min(8, "Kata sandi baru minimal 8 karakter.")
+    .max(128, "Kata sandi baru terlalu panjang.")
+    .optional(),
+});

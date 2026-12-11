@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { sendTestEmail } from "@/lib/email";
 import { getAppSettingsCached } from "@/lib/master-data";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import {
+  checkRateLimitPersistent,
+  verifySameOrigin,
+} from "@/lib/security";
 import { testEmailSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
@@ -15,7 +18,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
-  const limit = checkRateLimit(`test-email:${user.id.toString()}`, 5, 10 * 60 * 1000);
+  if (user.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Hanya Admin HRD yang diizinkan melakukan perubahan ini." },
+      { status: 403 }
+    );
+  }
+
+  const limit = await checkRateLimitPersistent(
+    `test-email:${user.id.toString()}`,
+    5,
+    10 * 60 * 1000
+  );
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Coba lagi dalam ${limit.retryAfterSec} detik.` },

@@ -8,7 +8,7 @@ CREATE TYPE "UserRole" AS ENUM ('ADMIN', 'HRD');
 CREATE TYPE "MemoStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL_1', 'PENDING_APPROVAL_2', 'REVISION_REQUESTED', 'APPROVED', 'REJECTED');
 
 -- CreateEnum
-CREATE TYPE "LogAction" AS ENUM ('CREATED', 'SUBMITTED', 'RESUBMITTED', 'APPROVED', 'REVISION_REQUESTED', 'REJECTED', 'REMINDER_SENT', 'EMAIL_SENT', 'EMAIL_FAILED');
+CREATE TYPE "LogAction" AS ENUM ('CREATED', 'SUBMITTED', 'RESUBMITTED', 'APPROVED', 'REVISION_REQUESTED', 'REJECTED', 'WITHDRAWN', 'REMINDER_SENT', 'EMAIL_SENT', 'EMAIL_FAILED');
 
 -- CreateEnum
 CREATE TYPE "NotificationType" AS ENUM ('APPROVED_STEP_1', 'APPROVED_FINAL', 'REVISION_REQUESTED', 'REJECTED');
@@ -21,10 +21,20 @@ CREATE TABLE "User" (
     "passwordHash" TEXT NOT NULL,
     "role" "UserRole" NOT NULL DEFAULT 'HRD',
     "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "tokenVersion" INTEGER NOT NULL DEFAULT 1,
     "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(6) NOT NULL,
 
     CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "RateLimitBucket" (
+    "key" TEXT NOT NULL,
+    "count" INTEGER NOT NULL DEFAULT 1,
+    "resetAt" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "RateLimitBucket_pkey" PRIMARY KEY ("key")
 );
 
 -- CreateTable
@@ -216,6 +226,9 @@ CREATE TABLE "Notification" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+
+-- CreateIndex
+CREATE INDEX "RateLimitBucket_resetAt_idx" ON "RateLimitBucket"("resetAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "MasterCluster_name_key" ON "MasterCluster"("name");

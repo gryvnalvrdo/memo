@@ -1,7 +1,24 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
+import {
+  Building2,
+  Check,
+  Layers,
+  MapPin,
+  Pencil,
+  Plus,
+  Receipt,
+  Search,
+  Star,
+  Trash2,
+  UserCheck,
+  X,
+} from "lucide-react";
+import {
+  SegmentedTabs,
+  type SegmentedTabItem,
+} from "@/components/SegmentedTabs";
 import { SelectDropdown } from "@/components/SelectDropdown";
 import type {
   MasterApproverItem,
@@ -19,12 +36,16 @@ type TabKey =
   | "units"
   | "approvers";
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: "cost-categories", label: "Kategori Biaya" },
-  { key: "clusters", label: "Cluster" },
-  { key: "scopes", label: "Lingkup Surat" },
-  { key: "units", label: "Divisi & Unit" },
-  { key: "approvers", label: "Daftar Atasan" },
+const TABS: Array<{
+  key: TabKey;
+  label: string;
+  icon: typeof Receipt;
+}> = [
+  { key: "cost-categories", label: "Kategori Biaya", icon: Receipt },
+  { key: "clusters", label: "Cluster", icon: MapPin },
+  { key: "scopes", label: "Lingkup Surat", icon: Layers },
+  { key: "units", label: "Divisi & Unit", icon: Building2 },
+  { key: "approvers", label: "Daftar Atasan", icon: UserCheck },
 ];
 
 const UNIT_KIND_OPTIONS = [
@@ -40,9 +61,12 @@ const STEP_OPTIONS = [
 
 export function MasterDataClient({
   initialData,
+  userRole,
 }: {
   initialData: MasterDataBundle;
+  userRole: "ADMIN" | "HRD";
 }) {
+  const isAdmin = userRole === "ADMIN";
   const [data, setData] = useState<MasterDataBundle>(initialData);
   const [activeTab, setActiveTab] = useState<TabKey>("cost-categories");
   const [feedback, setFeedback] = useState<{
@@ -190,6 +214,29 @@ export function MasterDataClient({
     );
   }, [data.costCategories, catSearch]);
 
+  const tabItems = useMemo<Array<SegmentedTabItem<TabKey>>>(
+    () =>
+      TABS.map((tab) => {
+        const badge =
+          tab.key === "cost-categories"
+            ? data.costCategories.length
+            : tab.key === "clusters"
+              ? data.clusters.length
+              : tab.key === "scopes"
+                ? data.scopes.length
+                : tab.key === "units"
+                  ? data.units.length
+                  : data.approvers.length;
+        return {
+          key: tab.key,
+          label: tab.label,
+          icon: tab.icon,
+          badge,
+        };
+      }),
+    [data]
+  );
+
   function renderStatusChip(isActive: boolean) {
     return (
       <span
@@ -216,6 +263,9 @@ export function MasterDataClient({
     isActive: boolean,
     onStartEdit: () => void
   ) {
+    if (!isAdmin) {
+      return <span className="text-xs text-[#787d85]">Hanya baca</span>;
+    }
     const delKey = `${entity}:${id}`;
     const isConfirming = confirmDeleteKey === delKey;
     const isBusy = busyKey?.includes(`${entity}:${id}`) ?? false;
@@ -292,6 +342,12 @@ export function MasterDataClient({
         </p>
       </div>
 
+      {!isAdmin && (
+        <div className="rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-4 py-3 text-xs text-[#575b61]">
+          <strong className="font-semibold text-[#141517]">Mode Hanya Baca</strong> — Perubahan Data Master hanya dapat dilakukan oleh akun Admin HRD.
+        </div>
+      )}
+
       {feedback && (
         <div
           role="status"
@@ -308,105 +364,76 @@ export function MasterDataClient({
 
       <div className="rounded-lg border border-[#e5e5e0] bg-white">
         {/* Tabs */}
-        <div
-          className="flex flex-wrap items-center gap-5 border-b border-[#e5e5e0] px-5 pt-2"
-          role="tablist"
-          aria-label="Kategori Data Master"
-        >
-          {TABS.map((tab) => {
-            const active = activeTab === tab.key;
-            const count =
-              tab.key === "cost-categories"
-                ? data.costCategories.length
-                : tab.key === "clusters"
-                  ? data.clusters.length
-                  : tab.key === "scopes"
-                    ? data.scopes.length
-                    : tab.key === "units"
-                      ? data.units.length
-                      : data.approvers.length;
-
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => switchTab(tab.key)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 pb-3 pt-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#18191c] ${
-                  active
-                    ? "border-[#18191c] text-[#141517]"
-                    : "border-transparent text-[#575b61] hover:text-[#141517]"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="rounded bg-[#f1f1ed] px-1.5 py-0.5 text-[11px] font-medium text-[#575b61] tabular-nums">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+        <div className="border-b border-[#e5e5e0] p-3 sm:px-5 sm:py-3">
+          <SegmentedTabs
+            items={tabItems}
+            value={activeTab}
+            onChange={switchTab}
+            ariaLabel="Kategori Data Master"
+          />
         </div>
 
         {/* TAB: Kategori Biaya */}
         {activeTab === "cost-categories" && (
           <div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                handleCreate(
-                  "cost-categories",
-                  { code: newCatCode.trim(), name: newCatName.trim() },
-                  () => {
-                    setNewCatCode("");
-                    setNewCatName("");
-                  }
-                );
-              }}
-              className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
-            >
-              <div className="sm:w-44">
-                <label
-                  htmlFor="newCatCode"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Kode COA (Opsional)
-                </label>
-                <input
-                  id="newCatCode"
-                  type="text"
-                  value={newCatCode}
-                  onChange={(e) => setNewCatCode(e.target.value)}
-                  placeholder="Misal: 6.4.10.000"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <div className="flex-1">
-                <label
-                  htmlFor="newCatName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama Kategori Biaya
-                </label>
-                <input
-                  id="newCatName"
-                  type="text"
-                  required
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Misal: Biaya Kebersihan Kantor…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busyKey === "create:cost-categories"}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+            {isAdmin && (
+              <form
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  handleCreate(
+                    "cost-categories",
+                    { code: newCatCode.trim(), name: newCatName.trim() },
+                    () => {
+                      setNewCatCode("");
+                      setNewCatName("");
+                    }
+                  );
+                }}
+                className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
               >
-                <Plus aria-hidden="true" className="h-4 w-4" />
-                Tambah Kategori
-              </button>
-            </form>
+                <div className="sm:w-44">
+                  <label
+                    htmlFor="newCatCode"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Kode COA (Opsional)
+                  </label>
+                  <input
+                    id="newCatCode"
+                    type="text"
+                    value={newCatCode}
+                    onChange={(e) => setNewCatCode(e.target.value)}
+                    placeholder="Misal: 6.4.10.000"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <div className="flex-1">
+                  <label
+                    htmlFor="newCatName"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama Kategori Biaya
+                  </label>
+                  <input
+                    id="newCatName"
+                    type="text"
+                    required
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    placeholder="Misal: Biaya Kebersihan Kantor…"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyKey === "create:cost-categories"}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  Tambah Kategori
+                </button>
+              </form>
+            )}
 
             <div className="flex items-center justify-between border-b border-[#efefec] px-5 py-3">
               <div className="relative w-full max-w-sm">
@@ -538,43 +565,45 @@ export function MasterDataClient({
         {/* TAB: Cluster */}
         {activeTab === "clusters" && (
           <div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                handleCreate(
-                  "clusters",
-                  { name: newClusterName.trim() },
-                  () => setNewClusterName("")
-                );
-              }}
-              className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
-            >
-              <div className="flex-1">
-                <label
-                  htmlFor="newClusterName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama Cluster Baru
-                </label>
-                <input
-                  id="newClusterName"
-                  type="text"
-                  required
-                  value={newClusterName}
-                  onChange={(e) => setNewClusterName(e.target.value)}
-                  placeholder="Misal: Manado, Gorontalo…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busyKey === "create:clusters"}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+            {isAdmin && (
+              <form
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  handleCreate(
+                    "clusters",
+                    { name: newClusterName.trim() },
+                    () => setNewClusterName("")
+                  );
+                }}
+                className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
               >
-                <Plus aria-hidden="true" className="h-4 w-4" />
-                Tambah Cluster
-              </button>
-            </form>
+                <div className="flex-1">
+                  <label
+                    htmlFor="newClusterName"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama Cluster Baru
+                  </label>
+                  <input
+                    id="newClusterName"
+                    type="text"
+                    required
+                    value={newClusterName}
+                    onChange={(e) => setNewClusterName(e.target.value)}
+                    placeholder="Misal: Manado, Gorontalo…"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyKey === "create:clusters"}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  Tambah Cluster
+                </button>
+              </form>
+            )}
 
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
@@ -657,43 +686,45 @@ export function MasterDataClient({
         {/* TAB: Lingkup Surat */}
         {activeTab === "scopes" && (
           <div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                handleCreate(
-                  "scopes",
-                  { name: newScopeName.trim() },
-                  () => setNewScopeName("")
-                );
-              }}
-              className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
-            >
-              <div className="flex-1">
-                <label
-                  htmlFor="newScopeName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama Lingkup Surat Baru (Dipakai pada Tujuan & Pengirim)
-                </label>
-                <input
-                  id="newScopeName"
-                  type="text"
-                  required
-                  value={newScopeName}
-                  onChange={(e) => setNewScopeName(e.target.value)}
-                  placeholder="Misal: HO, Cluster, Cabang, Regional…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busyKey === "create:scopes"}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+            {isAdmin && (
+              <form
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  handleCreate(
+                    "scopes",
+                    { name: newScopeName.trim() },
+                    () => setNewScopeName("")
+                  );
+                }}
+                className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
               >
-                <Plus aria-hidden="true" className="h-4 w-4" />
-                Tambah Lingkup
-              </button>
-            </form>
+                <div className="flex-1">
+                  <label
+                    htmlFor="newScopeName"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama Lingkup Surat Baru (Dipakai pada Tujuan & Pengirim)
+                  </label>
+                  <input
+                    id="newScopeName"
+                    type="text"
+                    required
+                    value={newScopeName}
+                    onChange={(e) => setNewScopeName(e.target.value)}
+                    placeholder="Misal: HO, Cluster, Cabang, Regional…"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyKey === "create:scopes"}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  Tambah Lingkup
+                </button>
+              </form>
+            )}
 
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
@@ -776,60 +807,62 @@ export function MasterDataClient({
         {/* TAB: Divisi & Unit */}
         {activeTab === "units" && (
           <div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                handleCreate(
-                  "units",
-                  { name: newUnitName.trim(), kind: newUnitKind },
-                  () => {
-                    setNewUnitName("");
-                    setNewUnitKind("ALL");
-                  }
-                );
-              }}
-              className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
-            >
-              <div className="flex-1">
-                <label
-                  htmlFor="newUnitName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama Divisi / Unit
-                </label>
-                <input
-                  id="newUnitName"
-                  type="text"
-                  required
-                  value={newUnitName}
-                  onChange={(e) => setNewUnitName(e.target.value)}
-                  placeholder="Misal: HRD, FA, GA, IT, Legal…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <div className="sm:w-64">
-                <label
-                  htmlFor="newUnitKind"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Penggunaan
-                </label>
-                <SelectDropdown
-                  id="newUnitKind"
-                  value={newUnitKind}
-                  onChange={setNewUnitKind}
-                  options={UNIT_KIND_OPTIONS}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busyKey === "create:units"}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+            {isAdmin && (
+              <form
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  handleCreate(
+                    "units",
+                    { name: newUnitName.trim(), kind: newUnitKind },
+                    () => {
+                      setNewUnitName("");
+                      setNewUnitKind("ALL");
+                    }
+                  );
+                }}
+                className="flex flex-col gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:flex-row sm:items-end"
               >
-                <Plus aria-hidden="true" className="h-4 w-4" />
-                Tambah Unit
-              </button>
-            </form>
+                <div className="flex-1">
+                  <label
+                    htmlFor="newUnitName"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama Divisi / Unit
+                  </label>
+                  <input
+                    id="newUnitName"
+                    type="text"
+                    required
+                    value={newUnitName}
+                    onChange={(e) => setNewUnitName(e.target.value)}
+                    placeholder="Misal: HRD, FA, GA, IT, Legal…"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:w-64">
+                  <label
+                    htmlFor="newUnitKind"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Penggunaan
+                  </label>
+                  <SelectDropdown
+                    id="newUnitKind"
+                    value={newUnitKind}
+                    onChange={setNewUnitKind}
+                    options={UNIT_KIND_OPTIONS}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyKey === "create:units"}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  Tambah Unit
+                </button>
+              </form>
+            )}
 
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
@@ -929,112 +962,114 @@ export function MasterDataClient({
         {/* TAB: Daftar Atasan */}
         {activeTab === "approvers" && (
           <div>
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                handleCreate(
-                  "approvers",
-                  {
-                    step: Number(newAppStep),
-                    title: newAppTitle.trim(),
-                    name: newAppName.trim(),
-                    email: newAppEmail.trim(),
-                    isDefault: newAppDefault,
-                  },
-                  () => {
-                    setNewAppTitle("");
-                    setNewAppName("");
-                    setNewAppEmail("");
-                    setNewAppDefault(false);
-                  }
-                );
-              }}
-              className="grid grid-cols-1 gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:grid-cols-12 sm:items-end"
-            >
-              <div className="sm:col-span-3">
-                <label
-                  htmlFor="newAppStep"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Tahap Persetujuan
-                </label>
-                <SelectDropdown
-                  id="newAppStep"
-                  value={newAppStep}
-                  onChange={setNewAppStep}
-                  options={STEP_OPTIONS}
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label
-                  htmlFor="newAppTitle"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Jabatan Atasan
-                </label>
-                <input
-                  id="newAppTitle"
-                  type="text"
-                  required
-                  value={newAppTitle}
-                  onChange={(e) => setNewAppTitle(e.target.value)}
-                  placeholder="Misal: SPV HRGA HO"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="newAppName"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Nama (Opsional)
-                </label>
-                <input
-                  id="newAppName"
-                  type="text"
-                  value={newAppName}
-                  onChange={(e) => setNewAppName(e.target.value)}
-                  placeholder="Nama pejabat…"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="newAppEmail"
-                  className="mb-1 block text-xs font-medium text-[#575b61]"
-                >
-                  Email Gmail
-                </label>
-                <input
-                  id="newAppEmail"
-                  type="email"
-                  spellCheck={false}
-                  value={newAppEmail}
-                  onChange={(e) => setNewAppEmail(e.target.value)}
-                  placeholder="atasan@gmail.com"
-                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-                />
-              </div>
-              <div className="sm:col-span-2 flex flex-col gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#575b61]">
-                  <input
-                    type="checkbox"
-                    checked={newAppDefault}
-                    onChange={(e) => setNewAppDefault(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-[#d6d6d0] accent-[#18191c]"
+            {isAdmin && (
+              <form
+                onSubmit={(e: FormEvent) => {
+                  e.preventDefault();
+                  handleCreate(
+                    "approvers",
+                    {
+                      step: Number(newAppStep),
+                      title: newAppTitle.trim(),
+                      name: newAppName.trim(),
+                      email: newAppEmail.trim(),
+                      isDefault: newAppDefault,
+                    },
+                    () => {
+                      setNewAppTitle("");
+                      setNewAppName("");
+                      setNewAppEmail("");
+                      setNewAppDefault(false);
+                    }
+                  );
+                }}
+                className="grid grid-cols-1 gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:grid-cols-12 sm:items-end"
+              >
+                <div className="sm:col-span-3">
+                  <label
+                    htmlFor="newAppStep"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Tahap Persetujuan
+                  </label>
+                  <SelectDropdown
+                    id="newAppStep"
+                    value={newAppStep}
+                    onChange={setNewAppStep}
+                    options={STEP_OPTIONS}
                   />
-                  <span>Jadikan bawaan</span>
-                </label>
-                <button
-                  type="submit"
-                  disabled={busyKey === "create:approvers"}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-3 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
-                >
-                  <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-                  Tambah Atasan
-                </button>
-              </div>
-            </form>
+                </div>
+                <div className="sm:col-span-3">
+                  <label
+                    htmlFor="newAppTitle"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Jabatan Atasan
+                  </label>
+                  <input
+                    id="newAppTitle"
+                    type="text"
+                    required
+                    value={newAppTitle}
+                    onChange={(e) => setNewAppTitle(e.target.value)}
+                    placeholder="Misal: SPV HRGA HO"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="newAppName"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Nama (Opsional)
+                  </label>
+                  <input
+                    id="newAppName"
+                    type="text"
+                    value={newAppName}
+                    onChange={(e) => setNewAppName(e.target.value)}
+                    placeholder="Nama pejabat…"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="newAppEmail"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Email Gmail
+                  </label>
+                  <input
+                    id="newAppEmail"
+                    type="email"
+                    spellCheck={false}
+                    value={newAppEmail}
+                    onChange={(e) => setNewAppEmail(e.target.value)}
+                    placeholder="atasan@gmail.com"
+                    className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex flex-col gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#575b61]">
+                    <input
+                      type="checkbox"
+                      checked={newAppDefault}
+                      onChange={(e) => setNewAppDefault(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-[#d6d6d0] accent-[#18191c]"
+                    />
+                    <span>Jadikan bawaan</span>
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busyKey === "create:approvers"}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-3 py-2 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                  >
+                    <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                    Tambah Atasan
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
@@ -1163,7 +1198,7 @@ export function MasterDataClient({
                             </td>
                             <td className="px-5 py-3 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
-                                {!item.isDefault && (
+                                {isAdmin && !item.isDefault && (
                                   <button
                                     type="button"
                                     onClick={() =>

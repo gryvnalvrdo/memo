@@ -2,7 +2,11 @@ import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createSessionJwt, setSessionCookie } from "@/lib/auth";
-import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
+import {
+  checkRateLimitPersistent,
+  getClientIp,
+  verifySameOrigin,
+} from "@/lib/security";
 import { loginSchema } from "@/lib/validation";
 
 const DUMMY_PASSWORD_HASH =
@@ -14,7 +18,7 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`login:${ip}`, 10, 15 * 60 * 1000);
+  const limit = await checkRateLimitPersistent(`login:${ip}`, 10, 15 * 60 * 1000);
   if (!limit.allowed) {
     return NextResponse.json(
       {
@@ -65,6 +69,7 @@ export async function POST(request: NextRequest) {
     email: user.email,
     name: user.name,
     role: user.role,
+    tokenVersion: user.tokenVersion,
   });
 
   await setSessionCookie(jwt);

@@ -29,6 +29,7 @@ enum LogAction {
   APPROVED
   REVISION_REQUESTED
   REJECTED
+  WITHDRAWN
   REMINDER_SENT
   EMAIL_SENT
   EMAIL_FAILED
@@ -48,10 +49,19 @@ model User {
   passwordHash String
   role         UserRole @default(HRD)
   isActive     Boolean  @default(true)
+  tokenVersion Int      @default(1)
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 
   memos Memo[]
+}
+
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(1)
+  resetAt DateTime @db.Timestamptz(6)
+
+  @@index([resetAt])
 }
 
 model AppSetting {

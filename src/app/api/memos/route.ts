@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsedResult.error }, { status: 400 });
   }
 
-  const { data, submitNow, attachment } = parsedResult.payload;
+  const { data, submitNow, attachments } = parsedResult.payload;
   const clientIp = getClientIp(request);
 
   const settings = await getAppSettingsCached();
@@ -247,15 +247,15 @@ export async function POST(request: NextRequest) {
         approver2Email: data.approver2Email,
         createdById: user.id,
         createdByName: user.name,
-        ...(attachment
+        ...(attachments.length > 0
           ? {
               attachments: {
-                create: {
-                  fileName: attachment.fileName,
-                  mimeType: attachment.mimeType,
-                  fileSize: attachment.fileSize,
-                  data: new Uint8Array(attachment.buffer),
-                },
+                create: attachments.map((att) => ({
+                  fileName: att.fileName,
+                  mimeType: att.mimeType,
+                  fileSize: att.fileSize,
+                  data: new Uint8Array(att.buffer),
+                })),
               },
             }
           : {}),

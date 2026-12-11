@@ -1,0 +1,132 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { LogAction, MemoStatus } from "@prisma/client";
+import { getSessionUser } from "@/lib/auth";
+import { invalidateMemosCache } from "@/lib/master-data";
+import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
+import { serializeMemo } from "@/lib/serializers";
+import { withdrawMemoSchema } from "@/lib/validation";
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json(
+      { error: "Permintaan tidak diizinkan." },
+      { status: 403 }
+    );
+  }
+
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `memo-withdraw:${user.id.toString()}`,
+    20,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak penarikan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  const { id } = await context.params;
+  if (!/^\d+$/.test(id)) {
+    return NextResponse.json({ error: "ID memo tidak valid." }, { status: 400 });
+  }
+  const memoId = BigInt(id);
+
+  let rawBody: unknown = {};
+  try {
+    rawBody = await request.json();
+  } catch {
+    rawBody = {};
+  }
+
+  const parsed = withdrawMemoSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Data penarikan tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const existing = await prisma.memo.findUnique({ where: { id: memoId } });
+  if (!existing) {
+    return NextResponse.json({ error: "Memo tidak ditemukan." }, { status: 404 });
+  }
+
+  if (
+    existing.status !== MemoStatus.PENDING_APPROVAL_1 &&
+    existing.status !== MemoStatus.PENDING_APPROVAL_2
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Hanya memo yang sedang menunggu persetujuan atasan yang dapat ditarik ke draf.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const reason = parsed.data.reason.trim();
+  const clientIp = getClientIp(request);
+  const now = new Date();
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.approvalToken.updateMany({
+      where: {
+        memoId,
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { revokedAt: now },
+    });
+
+    await tx.approvalLog.create({
+      data: {
+        memoId,
+        actorName: user.name,
+        actorEmail: user.email,
+        action: LogAction.WITHDRAWN,
+        note: reason || "Pengiriman memo ditarik kembali ke draf oleh HRD.",
+        ipAddress: clientIp,
+      },
+    });
+
+    return tx.memo.update({
+      where: { id: memoId },
+      data: {
+        status: MemoStatus.DRAFT,
+        approver1ApprovedAt: null,
+        approver2ApprovedAt: null,
+      },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
+        logs: {
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+  });
+
+  invalidateMemosCache();
+
+  return NextResponse.json({ memo: serializeMemo(updated) });
+}

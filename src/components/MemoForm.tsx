@@ -129,8 +129,10 @@ export function MemoForm({
   const [selectedApprover1Id, setSelectedApprover1Id] = useState("");
   const [selectedApprover2Id, setSelectedApprover2Id] = useState("");
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [removeExistingAttachment, setRemoveExistingAttachment] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [removedAttachmentIds, setRemovedAttachmentIds] = useState<string[]>(
+    []
+  );
   const [error, setError] = useState("");
   const [submittingAction, setSubmittingAction] = useState<"draft" | "submit" | null>(
     null
@@ -280,10 +282,12 @@ export function MemoForm({
       formData.set("approver1Email", approver1Email.trim());
       formData.set("approver2Title", approver2Title.trim());
       formData.set("approver2Email", approver2Email.trim());
-      formData.set("removeAttachment", removeExistingAttachment ? "true" : "false");
+      if (removedAttachmentIds.length > 0) {
+        formData.set("removeAttachmentIds", removedAttachmentIds.join(","));
+      }
 
-      if (selectedFile) {
-        formData.set("lampiran", selectedFile);
+      for (const file of selectedFiles) {
+        formData.append("lampiran", file);
       }
 
       if (mode === "create") {
@@ -350,10 +354,38 @@ export function MemoForm({
     submitForm(true);
   }
 
-  const existingAttachment =
-    !removeExistingAttachment && initialMemo?.attachments?.[0]
-      ? initialMemo.attachments[0]
-      : null;
+  const keptExistingAttachments = (initialMemo?.attachments ?? []).filter(
+    (att) => !removedAttachmentIds.includes(att.id)
+  );
+  const totalAttachmentCount =
+    keptExistingAttachments.length + selectedFiles.length;
+
+  function handleAddFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    const availableSlots = 5 - totalAttachmentCount;
+    if (availableSlots <= 0) {
+      setError("Maksimal 5 berkas lampiran per memo.");
+      return;
+    }
+
+    const accepted: File[] = [];
+    for (const file of incoming) {
+      if (accepted.length >= availableSlots) {
+        setError("Maksimal 5 berkas lampiran per memo.");
+        break;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        setError(`Ukuran "${file.name}" melebihi batas maksimal 5 MB.`);
+        continue;
+      }
+      accepted.push(file);
+    }
+
+    if (accepted.length > 0) {
+      setSelectedFiles((prev) => [...prev, ...accepted]);
+    }
+  }
 
   const useScopeDropdown = scopeOptions.length > 3;
 
@@ -554,16 +586,16 @@ export function MemoForm({
                       className="w-32"
                     />
                   ) : (
-                    <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e0] bg-[#f1f1ed] p-0.5">
                       {scopeOptions.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => setDitujukanScope(opt.value)}
-                          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs transition-all ${
                             ditujukanScope === opt.value
-                              ? "border border-[#e5e5e0] bg-white text-[#141517]"
-                              : "text-[#575b61] hover:text-[#141517]"
+                              ? "border-[#dcdcd6] bg-white font-semibold text-[#141517] shadow-[0_1px_2px_rgba(20,21,23,0.06)]"
+                              : "border-transparent font-medium text-[#575b61] hover:text-[#141517]"
                           }`}
                         >
                           {opt.label}
@@ -607,16 +639,16 @@ export function MemoForm({
                       className="w-32"
                     />
                   ) : (
-                    <div className="inline-flex rounded-lg border border-[#d6d6d0] bg-[#fafaf8] p-0.5">
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e0] bg-[#f1f1ed] p-0.5">
                       {scopeOptions.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => setDariScope(opt.value)}
-                          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs transition-all ${
                             dariScope === opt.value
-                              ? "border border-[#e5e5e0] bg-white text-[#141517]"
-                              : "text-[#575b61] hover:text-[#141517]"
+                              ? "border-[#dcdcd6] bg-white font-semibold text-[#141517] shadow-[0_1px_2px_rgba(20,21,23,0.06)]"
+                              : "border-transparent font-medium text-[#575b61] hover:text-[#141517]"
                           }`}
                         >
                           {opt.label}
@@ -738,75 +770,105 @@ export function MemoForm({
             </div>
 
             <div>
-              <label
-                htmlFor="lampiran"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Lampiran (PDF, PNG, atau JPG, maks. 5 MB)
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="lampiran"
+                  className="block text-xs font-medium text-[#575b61]"
+                >
+                  Lampiran (PDF, PNG, atau JPG — maks. 5 berkas × 5 MB)
+                </label>
+                <span className="text-[11px] font-medium text-[#787d85] tabular-nums">
+                  {totalAttachmentCount} / 5 berkas
+                </span>
+              </div>
 
-              {existingAttachment && !selectedFile && (
-                <div className="mb-2 flex items-center justify-between rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
-                    <Paperclip
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-[#575b61]"
-                    />
-                    <span className="truncate font-medium">
-                      {existingAttachment.fileName}
-                    </span>
-                    <span className="shrink-0 text-[#787d85]">
-                      ({formatBytes(existingAttachment.fileSize)})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRemoveExistingAttachment(true)}
-                    className="inline-flex cursor-pointer items-center gap-1 text-[#8f2d2d] hover:underline"
-                  >
-                    <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    Hapus
-                  </button>
+              {(keptExistingAttachments.length > 0 ||
+                selectedFiles.length > 0) && (
+                <div className="mb-2.5 space-y-2">
+                  {keptExistingAttachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="flex items-center justify-between rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-2 text-xs"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
+                        <Paperclip
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-[#575b61]"
+                        />
+                        <span className="truncate font-medium">
+                          {att.fileName}
+                        </span>
+                        <span className="shrink-0 text-[#787d85]">
+                          ({formatBytes(att.fileSize)})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRemovedAttachmentIds((prev) => [...prev, att.id])
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 text-[#8f2d2d] hover:underline"
+                      >
+                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        Hapus
+                      </button>
+                    </div>
+                  ))}
+
+                  {selectedFiles.map((file, idx) => (
+                    <div
+                      key={`${file.name}-${file.size}-${idx}`}
+                      className="flex items-center justify-between rounded-lg border border-[#d6d6d0] bg-[#fafaf8] px-3 py-2 text-xs"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
+                        <Paperclip
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-[#575b61]"
+                        />
+                        <span className="truncate font-medium">
+                          {file.name}
+                        </span>
+                        <span className="shrink-0 text-[#787d85]">
+                          ({formatBytes(file.size)})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedFiles((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#8f2d2d] hover:underline"
+                      >
+                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        Hapus
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              {selectedFile ? (
-                <div className="flex items-center justify-between rounded-lg border border-[#d6d6d0] bg-[#fafaf8] px-3 py-2.5 text-xs">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[#141517]">
-                    <Paperclip
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-[#575b61]"
-                    />
-                    <span className="truncate font-medium">
-                      {selectedFile.name}
-                    </span>
-                    <span className="shrink-0 text-[#787d85]">
-                      ({formatBytes(selectedFile.size)})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFile(null)}
-                    className="cursor-pointer text-xs font-medium text-[#8f2d2d] hover:underline"
-                  >
-                    Ubah / Hapus
-                  </button>
-                </div>
-              ) : (
+              {totalAttachmentCount < 5 && (
                 <label
                   htmlFor="lampiran"
                   className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#d4d4cc] bg-[#fafaf8] px-4 py-4 text-xs text-[#575b61] transition-colors hover:border-[#b8b8ae] hover:bg-[#f3f3ef]"
                 >
                   <FileUp aria-hidden="true" className="h-4 w-4 text-[#787d85]" />
-                  <span>Klik untuk memilih berkas lampiran (opsional)</span>
+                  <span>
+                    {totalAttachmentCount === 0
+                      ? "Klik untuk memilih berkas lampiran (opsional, bisa pilih lebih dari 1)"
+                      : "Tambah berkas lampiran lagi"}
+                  </span>
                   <input
                     id="lampiran"
                     type="file"
+                    multiple
                     accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                     className="sr-only"
                     onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      setSelectedFile(file);
+                      handleAddFiles(e.target.files);
+                      e.target.value = "";
                     }}
                   />
                 </label>
@@ -1005,13 +1067,13 @@ export function MemoForm({
             approver2Title={approver2Title}
             approver2ApprovedAt={initialMemo?.approver2ApprovedAt}
             status={initialMemo?.status ?? "DRAFT"}
-            attachments={
-              selectedFile
-                ? [{ fileName: selectedFile.name }]
-                : existingAttachment
-                  ? [{ id: existingAttachment.id, fileName: existingAttachment.fileName }]
-                  : []
-            }
+            attachments={[
+              ...keptExistingAttachments.map((att) => ({
+                id: att.id,
+                fileName: att.fileName,
+              })),
+              ...selectedFiles.map((f) => ({ fileName: f.name })),
+            ]}
           />
         </aside>
       </form>

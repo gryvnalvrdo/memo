@@ -148,7 +148,8 @@ export async function PATCH(
     return NextResponse.json({ error: parsedResult.error }, { status: 400 });
   }
 
-  const { data, attachment, removeAttachment } = parsedResult.payload;
+  const { data, attachments, removeAttachment, removeAttachmentIds } =
+    parsedResult.payload;
 
   const settings = await getAppSettingsCached();
 
@@ -162,24 +163,40 @@ export async function PATCH(
   const suratDitujukan = formatSuratParty(data.ditujukanUnit, data.ditujukanScope);
   const suratDari = formatSuratParty(data.dariUnit, data.dariScope);
 
-  const updated = await prisma.$transaction(async (tx) => {
-    if (removeAttachment || attachment) {
-      await tx.memoAttachment.deleteMany({ where: { memoId } });
-    }
+  let updated;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      if (removeAttachment) {
+        await tx.memoAttachment.deleteMany({ where: { memoId } });
+      } else if (removeAttachmentIds.length > 0) {
+        await tx.memoAttachment.deleteMany({
+          where: {
+            memoId,
+            id: { in: removeAttachmentIds },
+          },
+        });
+      }
 
-    if (attachment) {
-      await tx.memoAttachment.create({
-        data: {
-          memoId,
-          fileName: attachment.fileName,
-          mimeType: attachment.mimeType,
-          fileSize: attachment.fileSize,
-          data: new Uint8Array(attachment.buffer),
-        },
+      const remainingCount = await tx.memoAttachment.count({
+        where: { memoId },
       });
-    }
+      if (remainingCount + attachments.length > 5) {
+        throw new Error("TOO_MANY_ATTACHMENTS");
+      }
 
-    return tx.memo.update({
+      if (attachments.length > 0) {
+        await tx.memoAttachment.createMany({
+          data: attachments.map((att) => ({
+            memoId,
+            fileName: att.fileName,
+            mimeType: att.mimeType,
+            fileSize: att.fileSize,
+            data: new Uint8Array(att.buffer),
+          })),
+        });
+      }
+
+      return tx.memo.update({
       where: { id: memoId },
       data: {
         nomorSurat,
@@ -220,7 +237,16 @@ export async function PATCH(
         },
       },
     });
-  });
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === "TOO_MANY_ATTACHMENTS") {
+      return NextResponse.json(
+        { error: "Maksimal 5 berkas lampiran per memo." },
+        { status: 400 }
+      );
+    }
+    throw err;
+  }
 
   invalidateMemosCache();
 

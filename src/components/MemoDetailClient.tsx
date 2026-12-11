@@ -15,6 +15,7 @@ import {
   FileDown,
   Paperclip,
   Printer,
+  RotateCcw,
   Send,
   Trash2,
   XCircle,
@@ -41,6 +42,7 @@ const LOG_ACTION_LABELS: Record<string, string> = {
   APPROVED: "Disetujui",
   REVISION_REQUESTED: "Diminta Revisi",
   REJECTED: "Ditolak",
+  WITHDRAWN: "Ditarik ke Draf",
   REMINDER_SENT: "Pengingat dikirim",
   EMAIL_SENT: "Email terkirim",
   EMAIL_FAILED: "Email tidak terkirim",
@@ -61,6 +63,8 @@ export function MemoDetailClient({
     text: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState("");
 
   const canEdit =
     memo.status === "DRAFT" || memo.status === "REVISION_REQUESTED";
@@ -150,6 +154,38 @@ export function MemoDetailClient({
     }
   }
 
+  async function handleWithdraw() {
+    setBusyAction("withdraw");
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/memos/${memo.id}/withdraw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: withdrawReason.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: data.error ?? "Gagal menarik memo kembali ke draf.",
+        });
+        return;
+      }
+      setMemo(data.memo);
+      setWithdrawOpen(false);
+      setWithdrawReason("");
+      setFeedback({
+        type: "success",
+        text: "Memo ditarik kembali ke Draf. Tautan persetujuan atasan sebelumnya sudah dicabut.",
+      });
+      router.refresh();
+    } catch {
+      setFeedback({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function copyDevLink() {
     if (!devLink) return;
     const full = `${window.location.origin}${devLink}`;
@@ -230,15 +266,26 @@ export function MemoDetailClient({
           )}
 
           {canRemind && (
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={handleRemind}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
-            >
-              <BellRing aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
-              {busyAction === "remind" ? "Mengirim…" : "Kirim Pengingat"}
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={handleRemind}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+              >
+                <BellRing aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
+                {busyAction === "remind" ? "Mengirim…" : "Kirim Pengingat"}
+              </button>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => setWithdrawOpen((prev) => !prev)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#f2dec0] bg-[#fdf6ea] px-3 py-2 text-xs font-medium text-[#8f5109] hover:bg-[#fbf0da] disabled:opacity-60"
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                Tarik ke Draf
+              </button>
+            </>
           )}
 
           {canDelete && (
@@ -254,6 +301,45 @@ export function MemoDetailClient({
           )}
         </div>
       </div>
+
+      {withdrawOpen && canRemind && (
+        <div className="rounded-lg border border-[#f2dec0] bg-[#fdf9f2] p-4 space-y-3 print:hidden">
+          <div className="text-xs font-semibold text-[#8f5109]">
+            Tarik Memo Kembali ke Draf
+          </div>
+          <p className="text-xs text-[#575b61]">
+            Tindakan ini akan membatalkan tautan persetujuan email yang sedang aktif sehingga memo dapat Anda ubah kembali.
+          </p>
+          <input
+            type="text"
+            maxLength={500}
+            value={withdrawReason}
+            onChange={(e) => setWithdrawReason(e.target.value)}
+            placeholder="Alasan penarikan (opsional, misal: koreksi nominal atau lampiran)…"
+            className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs text-[#141517] focus:border-[#18191c] focus:outline-none"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleWithdraw}
+              className="cursor-pointer rounded-lg bg-[#18191c] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+            >
+              {busyAction === "withdraw"
+                ? "Menarik memo…"
+                : "Konfirmasi Tarik ke Draf"}
+            </button>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => setWithdrawOpen(false)}
+              className="cursor-pointer rounded-lg border border-[#d6d6d0] bg-white px-3 py-1.5 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8]"
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
 
       {feedback && (
         <div

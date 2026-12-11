@@ -2,7 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Eye, FileDown, FilePlus2, Search } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileDown,
+  FilePlus2,
+  LayoutGrid,
+  Search,
+  XCircle,
+} from "lucide-react";
+import {
+  SegmentedTabs,
+  type SegmentedTabItem,
+} from "@/components/SegmentedTabs";
 import { SelectDropdown } from "@/components/SelectDropdown";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -30,12 +44,14 @@ interface DashboardClientProps {
 }
 
 const FILTER_TABS = [
-  { key: "ALL", label: "Semua" },
-  { key: "NEED_ACTION", label: "Perlu Aksi" },
-  { key: "IN_PROGRESS", label: "Dalam Proses" },
-  { key: "APPROVED", label: "Disetujui" },
-  { key: "REJECTED", label: "Ditolak" },
+  { key: "ALL", label: "Semua", icon: LayoutGrid },
+  { key: "NEED_ACTION", label: "Perlu Aksi", icon: AlertCircle },
+  { key: "IN_PROGRESS", label: "Dalam Proses", icon: Clock },
+  { key: "APPROVED", label: "Disetujui", icon: CheckCircle2 },
+  { key: "REJECTED", label: "Ditolak", icon: XCircle },
 ] as const;
+
+type DashboardTabKey = (typeof FILTER_TABS)[number]["key"];
 
 export function DashboardClient({
   initialMemos,
@@ -59,6 +75,35 @@ export function DashboardClient({
       })),
     ],
     [clusters]
+  );
+
+  const tabItems: Array<SegmentedTabItem<DashboardTabKey>> = useMemo(
+    () =>
+      FILTER_TABS.map((tab) => {
+        const badge =
+          tab.key === "ALL"
+            ? counts.total
+            : tab.key === "NEED_ACTION"
+              ? counts.needAction
+              : tab.key === "IN_PROGRESS"
+                ? counts.pending1 + counts.pending2
+                : tab.key === "APPROVED"
+                  ? counts.approved
+                  : counts.rejected;
+        return {
+          key: tab.key,
+          label: tab.label,
+          icon: tab.icon,
+          badge,
+          badgeTone:
+            tab.key === "NEED_ACTION" && counts.needAction > 0
+              ? "amber"
+              : tab.key === "REJECTED" && counts.rejected > 0
+                ? "red"
+                : "neutral",
+        };
+      }),
+    [counts]
   );
 
   const loadMemos = useCallback(
@@ -178,48 +223,16 @@ export function DashboardClient({
 
       {/* Tab Penyaring & Tabel Memo */}
       <div className="rounded-lg border border-[#e5e5e0] bg-white">
-        <div className="flex flex-col gap-3 border-b border-[#e5e5e0] px-4 pt-2 lg:flex-row lg:items-center lg:justify-between lg:px-5">
-          <div
-            className="flex flex-wrap items-center gap-5"
-            role="tablist"
-            aria-label="Penyaring status memo"
-          >
-            {FILTER_TABS.map((tab) => {
-              const active = statusFilter === tab.key;
-              const badgeCount =
-                tab.key === "ALL"
-                  ? counts.total
-                  : tab.key === "NEED_ACTION"
-                    ? counts.needAction
-                    : tab.key === "IN_PROGRESS"
-                      ? counts.pending1 + counts.pending2
-                      : tab.key === "APPROVED"
-                        ? counts.approved
-                        : counts.rejected;
+        <div className="flex flex-col gap-3 border-b border-[#e5e5e0] p-3 lg:flex-row lg:items-center lg:justify-between lg:px-5 lg:py-3">
+          <SegmentedTabs
+            items={tabItems}
+            value={statusFilter as DashboardTabKey}
+            onChange={(key) => setStatusFilter(key)}
+            ariaLabel="Penyaring status memo"
+            className="w-full lg:w-auto"
+          />
 
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setStatusFilter(tab.key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 pb-3 pt-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#18191c] ${
-                    active
-                      ? "border-[#18191c] text-[#141517]"
-                      : "border-transparent text-[#575b61] hover:text-[#141517]"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className="rounded bg-[#f1f1ed] px-1.5 py-0.5 text-[11px] font-medium text-[#575b61] tabular-nums">
-                    {badgeCount}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center lg:pb-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <SelectDropdown
               ariaLabel="Saring berdasarkan cluster"
               size="sm"

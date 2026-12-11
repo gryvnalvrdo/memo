@@ -38,6 +38,12 @@ export async function POST(
       { status: 401 }
     );
   }
+  if (user.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Hanya Admin HRD yang diizinkan melakukan perubahan Data Master." },
+      { status: 403 }
+    );
+  }
 
   const { entity: rawEntity } = await context.params;
   const entity = parseMasterEntity(rawEntity);

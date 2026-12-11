@@ -1,7 +1,33 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { CheckCircle2, KeyRound, Mail, Save, Send } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  CheckCircle2,
+  FileText,
+  KeyRound,
+  LogOut,
+  Mail,
+  Plus,
+  Save,
+  Send,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from "lucide-react";
+import {
+  SegmentedTabs,
+  type SegmentedTabItem,
+} from "@/components/SegmentedTabs";
+import { SelectDropdown } from "@/components/SelectDropdown";
+
+export interface ManagedUserItem {
+  id: string;
+  email: string;
+  name: string;
+  role: "ADMIN" | "HRD";
+  isActive: boolean;
+  createdAt: string;
+}
 
 interface SettingsClientProps {
   initialSettings: {
@@ -16,19 +42,36 @@ interface SettingsClientProps {
   };
   profileName: string;
   profileEmail: string;
+  userRole: "ADMIN" | "HRD";
+  currentUserId: string;
+  initialUsers: ManagedUserItem[];
   nextSequenceNumber: number;
   smtpConfigured: boolean;
   gmailUser: string;
 }
 
+type SettingsTabKey = "profile" | "pdf" | "email" | "users";
+
+const ROLE_OPTIONS = [
+  { value: "HRD", label: "Staf HRD (Buat & Pantau Memo)" },
+  { value: "ADMIN", label: "Admin HRD (Akses Penuh)" },
+] as const;
+
 export function SettingsClient({
   initialSettings,
   profileName: initialProfileName,
   profileEmail,
+  userRole,
+  currentUserId,
+  initialUsers,
   nextSequenceNumber: initialNextSequenceNumber,
   smtpConfigured,
   gmailUser,
 }: SettingsClientProps) {
+  const isAdmin = userRole === "ADMIN";
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>("profile");
+
+  // Kop PDF & Penomoran
   const [companyName, setCompanyName] = useState(initialSettings.companyName);
   const [memoPrefix, setMemoPrefix] = useState(initialSettings.memoPrefix);
   const [defaultDivision, setDefaultDivision] = useState(
@@ -58,6 +101,12 @@ export function SettingsClient({
     text: string;
   } | null>(null);
 
+  // Profil, Sandi & Sesi
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
@@ -65,7 +114,13 @@ export function SettingsClient({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [revokingSessions, setRevokingSessions] = useState(false);
+  const [revokeMsg, setRevokeMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
+  // Email SMTP
   const [testRecipient, setTestRecipient] = useState(
     initialSettings.approver1Email || ""
   );
@@ -74,6 +129,48 @@ export function SettingsClient({
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Manajemen Akun Pengguna (ADMIN only)
+  const [users, setUsers] = useState<ManagedUserItem[]>(initialUsers);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserRole, setNewUserRole] = useState<"ADMIN" | "HRD">("HRD");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [userActionBusyId, setUserActionBusyId] = useState<string | null>(null);
+  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [usersMsg, setUsersMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const tabItems = useMemo<Array<SegmentedTabItem<SettingsTabKey>>>(() => {
+    const base: Array<SegmentedTabItem<SettingsTabKey>> = [
+      { key: "profile", label: "Profil & Keamanan", icon: KeyRound },
+    ];
+    if (isAdmin) {
+      base.push(
+        { key: "pdf", label: "Kop PDF & Penomoran", icon: FileText },
+        { key: "email", label: "Email SMTP", icon: Mail },
+        {
+          key: "users",
+          label: "Akun Pengguna",
+          icon: Users,
+          badge: users.length,
+        }
+      );
+    }
+    return base;
+  }, [isAdmin, users.length]);
+
+  async function refreshUsers() {
+    const res = await fetch("/api/users", { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      setUsers(json.users ?? []);
+    }
+  }
 
   async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,6 +226,36 @@ export function SettingsClient({
     }
   }
 
+  async function handleSaveProfileName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingProfile(true);
+    setProfileMsg(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "profile", name: profileName }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setProfileMsg({
+          type: "error",
+          text: data.error ?? "Gagal memperbarui nama profil.",
+        });
+        return;
+      }
+      if (data.profileName) setProfileName(data.profileName);
+      setProfileMsg({
+        type: "success",
+        text: "Nama pembuat surat berhasil diperbarui.",
+      });
+    } catch {
+      setProfileMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingPassword(true);
@@ -148,7 +275,7 @@ export function SettingsClient({
       if (!res.ok) {
         setPasswordMsg({
           type: "error",
-          text: data.error ?? "Gagal memperbarui kata sandi.",
+          text: data.error ?? "Gagal mengubah kata sandi.",
         });
         return;
       }
@@ -156,12 +283,40 @@ export function SettingsClient({
       setNewPassword("");
       setPasswordMsg({
         type: "success",
-        text: "Kata sandi akun HRD berhasil diperbarui.",
+        text: "Kata sandi berhasil diperbarui dan sesi perangkat lain telah dicabut.",
       });
     } catch {
       setPasswordMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
     } finally {
       setSavingPassword(false);
+    }
+  }
+
+  async function handleRevokeOtherSessions() {
+    setRevokingSessions(true);
+    setRevokeMsg(null);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "revoke-sessions" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRevokeMsg({
+          type: "error",
+          text: data.error ?? "Gagal mencabut sesi perangkat lain.",
+        });
+        return;
+      }
+      setRevokeMsg({
+        type: "success",
+        text: "Semua sesi login di perangkat/browser lain berhasil dicabut.",
+      });
+    } catch {
+      setRevokeMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setRevokingSessions(false);
     }
   }
 
@@ -195,408 +350,871 @@ export function SettingsClient({
     }
   }
 
+  async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingUser(true);
+    setUsersMsg(null);
+    try {
+      const res = await fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newUserName.trim(),
+          email: newUserEmail.trim(),
+          role: newUserRole,
+          password: newUserPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUsersMsg({
+          type: "error",
+          text: data.error ?? "Gagal membuat akun pengguna.",
+        });
+        return;
+      }
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setNewUserRole("HRD");
+      await refreshUsers();
+      setUsersMsg({
+        type: "success",
+        text: `Akun ${data.user.email} berhasil dibuat.`,
+      });
+    } catch {
+      setUsersMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setCreatingUser(false);
+    }
+  }
+
+  async function handlePatchUser(
+    id: string,
+    payload: Record<string, unknown>,
+    successText: string
+  ) {
+    setUserActionBusyId(id);
+    setUsersMsg(null);
+    try {
+      const res = await fetch(`/api/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUsersMsg({
+          type: "error",
+          text: data.error ?? "Gagal memperbarui akun pengguna.",
+        });
+        return;
+      }
+      setResetTargetId(null);
+      setResetPasswordValue("");
+      await refreshUsers();
+      setUsersMsg({ type: "success", text: successText });
+    } catch {
+      setUsersMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setUserActionBusyId(null);
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-[#141517]">
           Pengaturan Sistem
         </h1>
         <p className="mt-1 text-sm text-[#575b61]">
-          Atur kop surat PDF, format nomor otomatis, daftar Atasan 1 dan 2, serta keamanan akun HRD.
+          {isAdmin
+            ? "Atur profil akun, kop surat PDF, format nomor otomatis, SMTP email, serta hak akses pengguna HRD."
+            : "Perbarui nama pembuat memo, kata sandi, dan keamanan sesi akun HRD Anda."}
         </p>
       </div>
 
-      {/* Bagian 1: Kop, Penomoran & Atasan Bawaan */}
-      <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-1.5">
-          <h2 className="text-sm font-semibold text-[#141517]">
-            Kop PDF dan Atasan Bawaan
-          </h2>
-          <p className="text-xs leading-relaxed text-[#575b61]">
-            Nama perusahaan, nama pembuat surat, dan kalimat penutup akan tercetak langsung pada dokumen PDF Memo Internal.
-          </p>
-          <p className="pt-1 text-xs text-[#787d85] tabular-nums">
-            Nomor urut berikutnya:{" "}
-            <strong className="font-semibold text-[#141517]">
-              {String(
-                Math.max(1, Number.parseInt(nextSequenceNumber || "1", 10) || 1)
-              ).padStart(4, "0")}
-            </strong>
-          </p>
-        </div>
+      <SegmentedTabs
+        items={tabItems}
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Bagian Pengaturan Sistem"
+      />
 
-        <form
-          onSubmit={handleSaveSettings}
-          className="lg:col-span-8 rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-5"
-        >
-          {settingsMsg && (
-            <div
-              role="status"
-              aria-live="polite"
-              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
-                settingsMsg.type === "success"
-                  ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                  : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
-              }`}
-            >
-              {settingsMsg.text}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="companyName"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Nama Perusahaan (Kop PDF)
-              </label>
-              <input
-                id="companyName"
-                type="text"
-                required
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="profileName"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Nama Pembuat Memo (Tercetak di PDF)
-              </label>
-              <input
-                id="profileName"
-                type="text"
-                required
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="memoPrefix"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Kode Awalan Nomor Surat
-              </label>
-              <input
-                id="memoPrefix"
-                type="text"
-                required
-                value={memoPrefix}
-                onChange={(e) => setMemoPrefix(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="defaultDivision"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Divisi Bawaan
-              </label>
-              <input
-                id="defaultDivision"
-                type="text"
-                required
-                value={defaultDivision}
-                onChange={(e) => setDefaultDivision(e.target.value.toUpperCase())}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="nextSequenceNumber"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Nomor Urut Memo Berikutnya
-              </label>
-              <input
-                id="nextSequenceNumber"
-                type="number"
-                min={1}
-                max={999999}
-                required
-                value={nextSequenceNumber}
-                onChange={(e) => setNextSequenceNumber(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none sm:max-w-xs"
-              />
-              <p className="mt-1 text-[11px] text-[#787d85]">
-                Berguna saat memulai urutan baru atau menyesuaikan nomor setelah memo lama diarsipkan. Nilai tidak boleh lebih rendah dari nomor urut memo yang sudah tersimpan.
+      {/* TAB: Profil & Keamanan */}
+      {activeTab === "profile" && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+            <div className="lg:col-span-4 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <UserCheck aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Identitas Akun
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed text-[#575b61]">
+                Masuk sebagai{" "}
+                <strong className="font-medium text-[#141517]">
+                  {profileEmail}
+                </strong>{" "}
+                ({isAdmin ? "Admin HRD" : "Staf HRD"}). Nama ini tercetak di bagian tanda tangan memo yang Anda buat.
               </p>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="approver1Title"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Jabatan Bawaan Atasan 1
-              </label>
-              <input
-                id="approver1Title"
-                type="text"
-                required
-                value={approver1Title}
-                onChange={(e) => setApprover1Title(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="approver1Email"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Email Gmail Bawaan Atasan 1
-              </label>
-              <input
-                id="approver1Email"
-                type="email"
-                spellCheck={false}
-                value={approver1Email}
-                onChange={(e) => setApprover1Email(e.target.value)}
-                placeholder="atasan1@gmail.com…"
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="approver2Title"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Jabatan Bawaan Atasan 2
-              </label>
-              <input
-                id="approver2Title"
-                type="text"
-                required
-                value={approver2Title}
-                onChange={(e) => setApprover2Title(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="approver2Email"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Email Gmail Bawaan Atasan 2
-              </label>
-              <input
-                id="approver2Email"
-                type="email"
-                spellCheck={false}
-                value={approver2Email}
-                onChange={(e) => setApprover2Email(e.target.value)}
-                placeholder="atasan2@gmail.com…"
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="closingText"
-              className="mb-1.5 block text-xs font-medium text-[#575b61]"
+            <form
+              onSubmit={handleSaveProfileName}
+              className="lg:col-span-8 space-y-4"
             >
-              Kalimat Penutup Standar di PDF
-            </label>
-            <textarea
-              id="closingText"
-              rows={3}
-              required
-              value={closingText}
-              onChange={(e) => setClosingText(e.target.value)}
-              className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
-            >
-              <Save aria-hidden="true" className="h-4 w-4" />
-              {savingSettings ? "Menyimpan…" : "Simpan Pengaturan"}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* Bagian 2: Pengiriman Email Otomatis */}
-      <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <Mail aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-            <h2 className="text-sm font-semibold text-[#141517]">
-              Pengiriman Email Otomatis
-            </h2>
-          </div>
-          <p className="text-xs leading-relaxed text-[#575b61]">
-            Pastikan <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_USER</code> dan{" "}
-            <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_APP_PASSWORD</code> terisi agar email persetujuan terkirim otomatis ke atasan.
-          </p>
-        </div>
-
-        <div className="lg:col-span-8 rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#575b61]">
-              Status Koneksi SMTP Gmail
-            </span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                smtpConfigured
-                  ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                  : "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
-              }`}
-            >
-              {smtpConfigured ? (
-                <>
-                  <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                  Terhubung ({gmailUser})
-                </>
-              ) : (
-                "Belum Dikonfigurasi"
+              {profileMsg && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                    profileMsg.type === "success"
+                      ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                      : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                  }`}
+                >
+                  {profileMsg.text}
+                </div>
               )}
-            </span>
+
+              <div>
+                <label
+                  htmlFor="profileOnlyName"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Nama Pembuat Memo (Tercetak di PDF)
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="profileOnlyName"
+                    type="text"
+                    required
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                  >
+                    <Save aria-hidden="true" className="h-4 w-4" />
+                    {savingProfile ? "Menyimpan…" : "Simpan Nama"}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
 
-          {testMsg && (
-            <div
-              role="status"
-              aria-live="polite"
-              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
-                testMsg.type === "success"
-                  ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                  : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
-              }`}
-            >
-              {testMsg.text}
+          <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+            <div className="lg:col-span-4 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <KeyRound aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Ubah Kata Sandi & Sesi
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed text-[#575b61]">
+                Mengubah kata sandi atau mencabut sesi akan langsung memutuskan token akses di perangkat lain secara seketika.
+              </p>
             </div>
-          )}
 
-          <form onSubmit={handleTestEmail} className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="email"
-              spellCheck={false}
-              required
-              value={testRecipient}
-              onChange={(e) => setTestRecipient(e.target.value)}
-              placeholder="Masukkan email penerima uji coba…"
-              aria-label="Email penerima uji coba"
-              className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={sendingTest}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
-            >
-              <Send aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-              {sendingTest ? "Mengirim…" : "Kirim Email Uji Coba"}
-            </button>
+            <div className="lg:col-span-8 space-y-6">
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                {passwordMsg && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                      passwordMsg.type === "success"
+                        ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                        : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                    }`}
+                  >
+                    {passwordMsg.text}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="currentPassword"
+                      className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                    >
+                      Kata Sandi Saat Ini
+                    </label>
+                    <input
+                      id="currentPassword"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="newPassword"
+                      className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                    >
+                      Kata Sandi Baru (minimal 8 karakter)
+                    </label>
+                    <input
+                      id="newPassword"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+                  >
+                    {savingPassword ? "Memperbarui…" : "Ubah Kata Sandi"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="border-t border-[#efefec] pt-5 space-y-3">
+                {revokeMsg && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                      revokeMsg.type === "success"
+                        ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                        : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                    }`}
+                  >
+                    {revokeMsg.text}
+                  </div>
+                )}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="text-xs font-semibold text-[#141517]">
+                      Keluar dari Semua Perangkat Lain
+                    </div>
+                    <p className="text-[11px] text-[#787d85]">
+                      Cabut paksa sesi di browser atau komputer lain yang masih masuk ke akun ini.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={revokingSessions}
+                    onClick={handleRevokeOtherSessions}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#f2d0d0] bg-[#fdf0f0] px-3 py-2 text-xs font-medium text-[#8f2d2d] hover:bg-[#fae3e3] disabled:opacity-60"
+                  >
+                    <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
+                    {revokingSessions
+                      ? "Memproses…"
+                      : "Keluar dari Perangkat Lain"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Kop PDF & Penomoran (ADMIN only) */}
+      {activeTab === "pdf" && isAdmin && (
+        <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+          <div className="lg:col-span-4 space-y-1.5">
+            <h2 className="text-sm font-semibold text-[#141517]">
+              Kop PDF dan Atasan Bawaan
+            </h2>
+            <p className="text-xs leading-relaxed text-[#575b61]">
+              Nama perusahaan, nama pembuat surat, dan kalimat penutup akan tercetak langsung pada dokumen PDF dan Cetak Langsung.
+            </p>
+            <p className="pt-1 text-xs text-[#787d85] tabular-nums">
+              Nomor urut berikutnya:{" "}
+              <strong className="font-semibold text-[#141517]">
+                {String(
+                  Math.max(1, Number.parseInt(nextSequenceNumber || "1", 10) || 1)
+                ).padStart(4, "0")}
+              </strong>
+            </p>
+          </div>
+
+          <form onSubmit={handleSaveSettings} className="lg:col-span-8 space-y-5">
+            {settingsMsg && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                  settingsMsg.type === "success"
+                    ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                    : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                }`}
+              >
+                {settingsMsg.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="companyName"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Nama Perusahaan (Kop PDF)
+                </label>
+                <input
+                  id="companyName"
+                  type="text"
+                  required
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="profileName"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Nama Pembuat Memo (Tercetak di PDF)
+                </label>
+                <input
+                  id="profileName"
+                  type="text"
+                  required
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="memoPrefix"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Kode Awalan Nomor Surat
+                </label>
+                <input
+                  id="memoPrefix"
+                  type="text"
+                  required
+                  value={memoPrefix}
+                  onChange={(e) => setMemoPrefix(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="defaultDivision"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Divisi Bawaan
+                </label>
+                <input
+                  id="defaultDivision"
+                  type="text"
+                  required
+                  value={defaultDivision}
+                  onChange={(e) => setDefaultDivision(e.target.value.toUpperCase())}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="nextSequenceNumber"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Nomor Urut Memo Berikutnya
+                </label>
+                <input
+                  id="nextSequenceNumber"
+                  type="number"
+                  min={1}
+                  max={999999}
+                  required
+                  value={nextSequenceNumber}
+                  onChange={(e) => setNextSequenceNumber(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] tabular-nums focus:border-[#18191c] focus:outline-none sm:max-w-xs"
+                />
+                <p className="mt-1 text-[11px] text-[#787d85]">
+                  Berguna saat memulai urutan baru atau menyesuaikan nomor setelah memo lama diarsipkan. Nilai tidak boleh lebih rendah dari nomor urut memo yang sudah tersimpan.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="approver1Title"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Jabatan Bawaan Atasan 1
+                </label>
+                <input
+                  id="approver1Title"
+                  type="text"
+                  required
+                  value={approver1Title}
+                  onChange={(e) => setApprover1Title(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="approver1Email"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Email Gmail Bawaan Atasan 1
+                </label>
+                <input
+                  id="approver1Email"
+                  type="email"
+                  spellCheck={false}
+                  value={approver1Email}
+                  onChange={(e) => setApprover1Email(e.target.value)}
+                  placeholder="atasan1@gmail.com…"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="approver2Title"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Jabatan Bawaan Atasan 2
+                </label>
+                <input
+                  id="approver2Title"
+                  type="text"
+                  required
+                  value={approver2Title}
+                  onChange={(e) => setApprover2Title(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="approver2Email"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Email Gmail Bawaan Atasan 2
+                </label>
+                <input
+                  id="approver2Email"
+                  type="email"
+                  spellCheck={false}
+                  value={approver2Email}
+                  onChange={(e) => setApprover2Email(e.target.value)}
+                  placeholder="atasan2@gmail.com…"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="closingText"
+                className="mb-1.5 block text-xs font-medium text-[#575b61]"
+              >
+                Kalimat Penutup Standar di PDF
+              </label>
+              <textarea
+                id="closingText"
+                rows={3}
+                required
+                value={closingText}
+                onChange={(e) => setClosingText(e.target.value)}
+                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+              >
+                <Save aria-hidden="true" className="h-4 w-4" />
+                {savingSettings ? "Menyimpan…" : "Simpan Pengaturan"}
+              </button>
+            </div>
           </form>
         </div>
-      </div>
+      )}
 
-      {/* Bagian 3: Keamanan Akun HRD */}
-      <div className="grid grid-cols-1 gap-6 border-t border-[#e5e5e0] pt-6 lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <KeyRound aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-            <h2 className="text-sm font-semibold text-[#141517]">
-              Keamanan Akun HRD
-            </h2>
+      {/* TAB: Email SMTP (ADMIN only) */}
+      {activeTab === "email" && isAdmin && (
+        <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+          <div className="lg:col-span-4 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <Mail aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+              <h2 className="text-sm font-semibold text-[#141517]">
+                Pengiriman Email Otomatis
+              </h2>
+            </div>
+            <p className="text-xs leading-relaxed text-[#575b61]">
+              Pastikan <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_USER</code> dan{" "}
+              <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_APP_PASSWORD</code> terisi agar email persetujuan terkirim otomatis ke atasan.
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-[#575b61]">
-            Email masuk saat ini:{" "}
-            <strong className="font-medium text-[#141517]">
-              {profileEmail}
-            </strong>
-            . Ganti kata sandi secara berkala untuk menjaga keamanan akun.
-          </p>
-        </div>
 
-        <form
-          onSubmit={handleChangePassword}
-          className="lg:col-span-8 rounded-lg border border-[#e5e5e0] bg-white p-6 space-y-4"
-        >
-          {passwordMsg && (
+          <div className="lg:col-span-8 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#575b61]">
+                Status Koneksi SMTP Gmail
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                  smtpConfigured
+                    ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                    : "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
+                }`}
+              >
+                {smtpConfigured ? (
+                  <>
+                    <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    Terhubung ({gmailUser})
+                  </>
+                ) : (
+                  "Belum Dikonfigurasi"
+                )}
+              </span>
+            </div>
+
+            {testMsg && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                  testMsg.type === "success"
+                    ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                    : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                }`}
+              >
+                {testMsg.text}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleTestEmail}
+              className="flex flex-col gap-2 sm:flex-row"
+            >
+              <input
+                type="email"
+                spellCheck={false}
+                required
+                value={testRecipient}
+                onChange={(e) => setTestRecipient(e.target.value)}
+                placeholder="Masukkan email penerima uji coba…"
+                aria-label="Email penerima uji coba"
+                className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={sendingTest}
+                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+              >
+                <Send aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                {sendingTest ? "Mengirim…" : "Kirim Email Uji Coba"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Akun Pengguna (ADMIN only) */}
+      {activeTab === "users" && isAdmin && (
+        <div className="space-y-6">
+          {usersMsg && (
             <div
               role="status"
               aria-live="polite"
-              className={`rounded-lg border px-3.5 py-2.5 text-xs ${
-                passwordMsg.type === "success"
+              className={`rounded-lg border px-4 py-3 text-xs ${
+                usersMsg.type === "success"
                   ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
                   : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
               }`}
             >
-              {passwordMsg.text}
+              {usersMsg.text}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="currentPassword"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Kata Sandi Saat Ini
-              </label>
-              <input
-                id="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
+          <div className="rounded-lg border border-[#e5e5e0] bg-white overflow-hidden">
+            <div className="border-b border-[#e5e5e0] bg-[#fafaf8] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Tambah Akun Staf / Admin HRD
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#575b61]">
+                Staf HRD dapat membuat, mengedit, dan mencetak memo; hanya Admin HRD yang dapat mengubah Data Master, Kop PDF, SMTP, dan Akun Pengguna.
+              </p>
             </div>
-            <div>
-              <label
-                htmlFor="newPassword"
-                className="mb-1.5 block text-xs font-medium text-[#575b61]"
-              >
-                Kata Sandi Baru (minimal 8 karakter)
-              </label>
-              <input
-                id="newPassword"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-            </div>
-          </div>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={savingPassword}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+            <form
+              onSubmit={handleCreateUser}
+              className="grid grid-cols-1 gap-3 border-b border-[#e5e5e0] bg-white p-5 sm:grid-cols-12 sm:items-end"
             >
-              {savingPassword ? "Memperbarui…" : "Ubah Kata Sandi"}
-            </button>
+              <div className="sm:col-span-3">
+                <label
+                  htmlFor="newUserName"
+                  className="mb-1 block text-xs font-medium text-[#575b61]"
+                >
+                  Nama Lengkap
+                </label>
+                <input
+                  id="newUserName"
+                  type="text"
+                  required
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Misal: Dyan Nizaqra…"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label
+                  htmlFor="newUserEmail"
+                  className="mb-1 block text-xs font-medium text-[#575b61]"
+                >
+                  Email Masuk
+                </label>
+                <input
+                  id="newUserEmail"
+                  type="email"
+                  required
+                  spellCheck={false}
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="staf@gmm.local…"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="newUserPassword"
+                  className="mb-1 block text-xs font-medium text-[#575b61]"
+                >
+                  Kata Sandi Awal
+                </label>
+                <input
+                  id="newUserPassword"
+                  type="password"
+                  minLength={8}
+                  required
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Min. 8 karakter"
+                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="newUserRole"
+                  className="mb-1 block text-xs font-medium text-[#575b61]"
+                >
+                  Peran
+                </label>
+                <SelectDropdown
+                  id="newUserRole"
+                  value={newUserRole}
+                  onChange={(val) =>
+                    setNewUserRole(val === "ADMIN" ? "ADMIN" : "HRD")
+                  }
+                  options={ROLE_OPTIONS}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  {creatingUser ? "Menyimpan…" : "Buat Akun"}
+                </button>
+              </div>
+            </form>
+
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
+                <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
+                  <tr>
+                    <th className="px-5 py-3">Nama & Email</th>
+                    <th className="px-4 py-3">Peran</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Kelola Akses</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#efefec] bg-white">
+                  {users.map((u) => {
+                    const isSelf = u.id === currentUserId;
+                    const busy = userActionBusyId === u.id;
+                    const isResetting = resetTargetId === u.id;
+                    return (
+                      <tr key={u.id} className="hover:bg-[#fafaf8]">
+                        <td className="px-5 py-3.5 align-top">
+                          <div className="text-xs font-semibold text-[#141517]">
+                            {u.name}
+                            {isSelf && (
+                              <span className="ml-2 rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
+                                Akun Anda
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[#575b61]">
+                            {u.email}
+                          </div>
+                          {isResetting && (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <input
+                                type="password"
+                                minLength={8}
+                                value={resetPasswordValue}
+                                onChange={(e) =>
+                                  setResetPasswordValue(e.target.value)
+                                }
+                                placeholder="Kata sandi baru (min. 8 karakter)"
+                                className="rounded-md border border-[#d6d6d0] bg-white px-2.5 py-1 text-xs text-[#141517] focus:border-[#18191c] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  busy || resetPasswordValue.length < 8
+                                }
+                                onClick={() =>
+                                  handlePatchUser(
+                                    u.id,
+                                    { newPassword: resetPasswordValue },
+                                    `Kata sandi ${u.email} berhasil direset.`
+                                  )
+                                }
+                                className="cursor-pointer rounded-md bg-[#18191c] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2b2d33] disabled:opacity-50"
+                              >
+                                Simpan Sandi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetTargetId(null);
+                                  setResetPasswordValue("");
+                                }}
+                                className="cursor-pointer rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61]"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3.5 align-top">
+                          <span className="inline-flex rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-xs font-medium text-[#141517]">
+                            {u.role === "ADMIN" ? "Admin HRD" : "Staf HRD"}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-3.5 align-top">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                              u.isActive
+                                ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                                : "border-[#e2e2dc] bg-[#f1f1ed] text-[#575b61]"
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                u.isActive ? "bg-[#1e6f50]" : "bg-[#787d85]"
+                              }`}
+                            />
+                            {u.isActive ? "Aktif" : "Nonaktif"}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-3.5 align-top text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handlePatchUser(
+                                  u.id,
+                                  { role: u.role === "ADMIN" ? "HRD" : "ADMIN" },
+                                  `Peran ${u.email} diubah.`
+                                )
+                              }
+                              className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-50"
+                            >
+                              {u.role === "ADMIN"
+                                ? "Jadikan Staf HRD"
+                                : "Jadikan Admin"}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setResetTargetId(u.id);
+                                setResetPasswordValue("");
+                              }}
+                              className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-50"
+                            >
+                              Reset Sandi
+                            </button>
+
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handlePatchUser(
+                                    u.id,
+                                    { isActive: !u.isActive },
+                                    u.isActive
+                                      ? `Akun ${u.email} dinonaktifkan.`
+                                      : `Akun ${u.email} diaktifkan kembali.`
+                                  )
+                                }
+                                className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
+                                  u.isActive
+                                    ? "border-[#f2d0d0] bg-white text-[#8f2d2d] hover:bg-[#fdf0f0]"
+                                    : "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                                }`}
+                              >
+                                {u.isActive ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </form>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

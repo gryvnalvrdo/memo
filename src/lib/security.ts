@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -151,6 +152,57 @@ export function checkRateLimit(
   }
 
   return { allowed: true, retryAfterSec: 0 };
+}
+
+export async function checkRateLimitPersistent(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const safeKey = key.slice(0, 180);
+  const nextReset = new Date(Date.now() + windowMs);
+
+  try {
+    const rows = await prisma.$queryRaw<Array<{ count: number; resetAt: Date }>>`
+      INSERT INTO "RateLimitBucket" ("key", "count", "resetAt")
+      VALUES (${safeKey}, 1, ${nextReset})
+      ON CONFLICT ("key") DO UPDATE
+      SET
+        "count" = CASE
+          WHEN "RateLimitBucket"."resetAt" <= NOW() THEN 1
+          ELSE "RateLimitBucket"."count" + 1
+        END,
+        "resetAt" = CASE
+          WHEN "RateLimitBucket"."resetAt" <= NOW() THEN EXCLUDED."resetAt"
+          ELSE "RateLimitBucket"."resetAt"
+        END
+      RETURNING "count", "resetAt"
+    `;
+
+    // Pembersihan berkala agar tabel tidak menumpuk
+    if (Math.random() < 0.02) {
+      void prisma
+        .$executeRaw`DELETE FROM "RateLimitBucket" WHERE "resetAt" < NOW()`
+        .catch(() => {});
+    }
+
+    const row = rows[0];
+    if (!row) {
+      return { allowed: true, retryAfterSec: 0 };
+    }
+
+    if (row.count > maxRequests) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((new Date(row.resetAt).getTime() - Date.now()) / 1000)
+      );
+      return { allowed: false, retryAfterSec };
+    }
+
+    return { allowed: true, retryAfterSec: 0 };
+  } catch {
+    return checkRateLimit(safeKey, maxRequests, windowMs);
+  }
 }
 
 export function getClientIp(request: NextRequest | Request): string {

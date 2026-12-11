@@ -1,17 +1,27 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionUser, invalidateAuthUserCache } from "@/lib/auth";
+import {
+  createSessionJwt,
+  getSessionUser,
+  invalidateAuthUserCache,
+  setSessionCookie,
+} from "@/lib/auth";
 import { isSmtpConfigured } from "@/lib/email";
 import {
   getAppSettingsCached,
   getMemoCounterCached,
   invalidateAppSettingsCache,
   invalidateMemoCounterCache,
+  invalidateUsersListCache,
 } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
-import { changePasswordSchema, settingsSchema } from "@/lib/validation";
+import {
+  changePasswordSchema,
+  profileUpdateSchema,
+  settingsSchema,
+} from "@/lib/validation";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -114,14 +124,85 @@ export async function PATCH(request: NextRequest) {
     }
 
     const newHash = await bcrypt.hash(parsedPwd.data.newPassword, 12);
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: newHash },
+      data: {
+        passwordHash: newHash,
+        tokenVersion: { increment: 1 },
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        tokenVersion: true,
+      },
     });
 
+    const freshJwt = await createSessionJwt({
+      userId: updatedUser.id.toString(),
+      email: updatedUser.email,
+      name: updatedUser.name,
+      role: updatedUser.role,
+      tokenVersion: updatedUser.tokenVersion,
+    });
+    await setSessionCookie(freshJwt);
     invalidateAuthUserCache();
 
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.mode === "profile") {
+    const parsedProfile = profileUpdateSchema.safeParse(body);
+    if (!parsedProfile.success) {
+      return NextResponse.json(
+        { error: parsedProfile.error.issues[0]?.message ?? "Nama profil tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: { name: parsedProfile.data.name },
+      select: { name: true },
+    });
+
+    invalidateAuthUserCache();
+    invalidateUsersListCache();
+    return NextResponse.json({ ok: true, profileName: updated.name });
+  }
+
+  if (body.mode === "revoke-sessions") {
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: { tokenVersion: { increment: 1 } },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        tokenVersion: true,
+      },
+    });
+
+    const freshJwt = await createSessionJwt({
+      userId: updatedUser.id.toString(),
+      email: updatedUser.email,
+      name: updatedUser.name,
+      role: updatedUser.role,
+      tokenVersion: updatedUser.tokenVersion,
+    });
+    await setSessionCookie(freshJwt);
+    invalidateAuthUserCache();
+
+    return NextResponse.json({ ok: true });
+  }
+
+  if (user.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Hanya Admin HRD yang diizinkan mengubah pengaturan sistem." },
+      { status: 403 }
+    );
   }
 
   const parsed = settingsSchema.safeParse(body);
@@ -197,6 +278,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (profileName && profileName.trim() !== user.name) {
       invalidateAuthUserCache();
+      invalidateUsersListCache();
     }
 
     return NextResponse.json({

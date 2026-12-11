@@ -15,6 +15,20 @@ const cspDirectives = [
   "form-action 'self'",
 ];
 
+const commonSecurityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=()",
+  },
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=31536000; includeSubDomains",
+  },
+];
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["nodemailer"],
   experimental: {
@@ -24,22 +38,22 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
+        headers: commonSecurityHeaders,
+      },
+      {
+        source: "/((?!api/attachments/).*)",
         headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
-          },
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=31536000; includeSubDomains",
-          },
           {
             key: "Content-Security-Policy",
             value: cspDirectives.join("; "),
           },
+        ],
+      },
+      {
+        source: "/api/attachments/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "sandbox" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
     ];
