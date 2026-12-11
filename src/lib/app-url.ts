@@ -17,7 +17,11 @@ export function getAppBaseUrl(): string {
   const isOnVercel =
     process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
 
-  if (configured && !(isOnVercel && isLocalhostUrl(configured))) {
+  // Tautan di email harus bisa dibuka atasan di perangkat lain, jadi alamat
+  // localhost TIDAK pernah dipakai (kecuali ALLOW_LOCAL_APP_URL=1 untuk uji lokal).
+  // Database sama dipakai lokal & produksi, sehingga token tetap valid di produksi.
+  const allowLocal = process.env.ALLOW_LOCAL_APP_URL === "1";
+  if (configured && (allowLocal || !isLocalhostUrl(configured))) {
     return configured;
   }
 
@@ -37,5 +41,5 @@ export function getAppBaseUrl(): string {
     return "https://memo-gmm.vercel.app";
   }
 
-  return configured || "http://localhost:3000";
+  return allowLocal && configured ? configured : "https://memo-gmm.vercel.app";
 }

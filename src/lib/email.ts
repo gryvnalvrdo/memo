@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import type SMTPPool from "nodemailer/lib/smtp-pool";
 import { getAppBaseUrl } from "@/lib/app-url";
 import {
   formatDateId,
@@ -68,18 +69,27 @@ function createTransporter() {
     return cachedTransporter.transporter;
   }
 
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 50,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-    auth: { user, pass },
-  });
+  const transporter = nodemailer.createTransport(
+    {
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      pool: true,
+      maxConnections: 3,
+      maxMessages: 50,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+      auth: { user, pass },
+    } as SMTPPool.Options,
+    {
+      // Penanda standar untuk email notifikasi sistem (transaksional)
+      headers: {
+        "Auto-Submitted": "auto-generated",
+        "X-Auto-Response-Suppress": "OOF, AutoReply",
+      },
+    }
+  );
 
   cachedTransporter = { key, transporter };
   return transporter;
