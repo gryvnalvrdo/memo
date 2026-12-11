@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
 import { z } from "zod";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
@@ -109,6 +110,18 @@ export async function POST(
   });
 
   invalidateMemosCache();
+
+  await recordAuditLog({
+    category: "MEMO",
+    action: isResubmission ? "MEMO_RESUBMITTED" : "MEMO_SUBMITTED",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: updatedMemo.nomorSurat,
+    summary: `${isResubmission ? "Mengajukan ulang" : "Mengirim"} memo ${updatedMemo.nomorSurat} ke Atasan 1 (${updatedMemo.approver1Title}).`,
+    ipAddress: clientIp,
+  });
 
   const dispatchInfo = await issueStepTokenAndDispatchEmail({
     memoId,

@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { MemoStatus } from "@prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
 import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import { buildDecimal, parseMemoFormData } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
 
 function parseBigIntId(raw: string): bigint | null {
@@ -250,6 +251,18 @@ export async function PATCH(
 
   invalidateMemosCache();
 
+  await recordAuditLog({
+    category: "MEMO",
+    action: "MEMO_UPDATED",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: updated.nomorSurat,
+    summary: `Memperbarui isi memo ${updated.nomorSurat} (${updated.cluster}): ${updated.perihalSurat}`,
+    ipAddress: getClientIp(request),
+  });
+
   return NextResponse.json({ memo: serializeMemo(updated) });
 }
 
@@ -303,5 +316,16 @@ export async function DELETE(
 
   await prisma.memo.delete({ where: { id: memoId } });
   invalidateMemosCache();
+  await recordAuditLog({
+    category: "MEMO",
+    action: "MEMO_DELETED",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: existing.nomorSurat,
+    summary: `Menghapus draf memo ${existing.nomorSurat}: ${existing.perihalSurat}`,
+    ipAddress: getClientIp(request),
+  });
   return NextResponse.json({ ok: true });
 }

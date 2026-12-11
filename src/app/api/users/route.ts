@@ -1,12 +1,13 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import {
   getUsersListCached,
   invalidateUsersListCache,
 } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { userCreateSchema } from "@/lib/validation";
 
 export async function GET() {
@@ -97,6 +98,18 @@ export async function POST(request: NextRequest) {
     });
 
     invalidateUsersListCache();
+
+    await recordAuditLog({
+      category: "USERS",
+      action: "USER_CREATED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: created.email,
+      summary: `Membuat akun baru "${created.name}" (${created.email}) sebagai ${created.role === "ADMIN" ? "Admin HRD" : "Staf HRD"}.`,
+      ipAddress: getClientIp(request),
+    });
 
     return NextResponse.json(
       {

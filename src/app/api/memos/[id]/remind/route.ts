@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { getAppSettingsCached } from "@/lib/master-data";
 import { issueStepTokenAndDispatchEmail } from "@/lib/memo-service";
@@ -67,6 +68,18 @@ export async function POST(
       note: `Pengingat dikirim ke Atasan ${step} (${approverTitle} - ${approverEmail}).`,
       ipAddress: getClientIp(request),
     },
+  });
+
+  await recordAuditLog({
+    category: "MEMO",
+    action: "MEMO_REMINDED",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: memo.nomorSurat,
+    summary: `Mengirim pengingat persetujuan Atasan ${step} (${approverTitle}) untuk ${memo.nomorSurat}.`,
+    ipAddress: getClientIp(request),
   });
 
   const dispatchInfo = await issueStepTokenAndDispatchEmail({

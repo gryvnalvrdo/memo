@@ -130,18 +130,19 @@ model MasterUnit {
 }
 
 model MasterApprover {
-  id        BigInt   @id @default(autoincrement())
-  step      Int
-  title     String
-  name      String   @default("")
-  email     String   @default("")
-  isDefault Boolean  @default(false)
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  id          BigInt   @id @default(autoincrement())
+  step        Int
+  clusterName String   @default("")
+  title       String
+  name        String   @default("")
+  email       String   @default("")
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
-  @@index([step, isActive, sortOrder])
+  @@index([clusterName, step, isActive, sortOrder])
 }
 
 model Memo {
@@ -250,4 +251,21 @@ model Notification {
   memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
 
   @@index([isRead, createdAt(sort: Desc)])
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  category    String
+  action      String
+  actorId     BigInt?
+  actorName   String
+  actorEmail  String?
+  actorRole   String?
+  targetLabel String?
+  summary     String
+  ipAddress   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([category, createdAt(sort: Desc)])
 }

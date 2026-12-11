@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { sendTestEmail } from "@/lib/email";
 import { getAppSettingsCached } from "@/lib/master-data";
 import {
   checkRateLimitPersistent,
+  getClientIp,
   verifySameOrigin,
 } from "@/lib/security";
 import { testEmailSchema } from "@/lib/validation";
@@ -61,6 +63,18 @@ export async function POST(request: NextRequest) {
       { status: result.skipped ? 400 : 502 }
     );
   }
+
+  await recordAuditLog({
+    category: "SETTINGS",
+    action: "TEST_EMAIL_SENT",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: parsed.data.to,
+    summary: `Mengirim email uji coba SMTP ke ${parsed.data.to}.`,
+    ipAddress: getClientIp(request),
+  });
 
   return NextResponse.json({ ok: true });
 }

@@ -180,6 +180,7 @@ export const masterApproverSchema = z.object({
   step: z.coerce.number().int().refine((v) => v === 1 || v === 2, {
     message: "Tahap atasan harus 1 atau 2.",
   }),
+  clusterName: z.string().trim().max(80).optional().default(""),
   title: z.string().trim().min(2, "Jabatan atasan minimal 2 karakter.").max(120),
   name: z.string().trim().max(120).optional().default(""),
   email: z

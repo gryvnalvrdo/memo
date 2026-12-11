@@ -116,6 +116,7 @@ CREATE TABLE "MasterUnit" (
 CREATE TABLE "MasterApprover" (
     "id" BIGSERIAL NOT NULL,
     "step" INTEGER NOT NULL,
+    "clusterName" TEXT NOT NULL DEFAULT '',
     "title" TEXT NOT NULL,
     "name" TEXT NOT NULL DEFAULT '',
     "email" TEXT NOT NULL DEFAULT '',
@@ -224,6 +225,23 @@ CREATE TABLE "Notification" (
     CONSTRAINT "Notification_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "AuditLog" (
+    "id" BIGSERIAL NOT NULL,
+    "category" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "actorId" BIGINT,
+    "actorName" TEXT NOT NULL,
+    "actorEmail" TEXT,
+    "actorRole" TEXT,
+    "targetLabel" TEXT,
+    "summary" TEXT NOT NULL,
+    "ipAddress" TEXT,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 
@@ -255,7 +273,7 @@ CREATE UNIQUE INDEX "MasterUnit_name_key" ON "MasterUnit"("name");
 CREATE INDEX "MasterUnit_isActive_sortOrder_idx" ON "MasterUnit"("isActive", "sortOrder");
 
 -- CreateIndex
-CREATE INDEX "MasterApprover_step_isActive_sortOrder_idx" ON "MasterApprover"("step", "isActive", "sortOrder");
+CREATE INDEX "MasterApprover_clusterName_step_isActive_sortOrder_idx" ON "MasterApprover"("clusterName", "step", "isActive", "sortOrder");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Memo_sequenceNumber_key" ON "Memo"("sequenceNumber");
@@ -289,6 +307,12 @@ CREATE INDEX "ApprovalLog_memoId_createdAt_idx" ON "ApprovalLog"("memoId", "crea
 
 -- CreateIndex
 CREATE INDEX "Notification_isRead_createdAt_idx" ON "Notification"("isRead", "createdAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "AuditLog_createdAt_idx" ON "AuditLog"("createdAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "AuditLog_category_createdAt_idx" ON "AuditLog"("category", "createdAt" DESC);
 
 -- AddForeignKey
 ALTER TABLE "Memo" ADD CONSTRAINT "Memo_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

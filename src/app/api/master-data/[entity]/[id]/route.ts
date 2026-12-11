@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import {
   invalidateAppSettingsCache,
@@ -12,7 +13,7 @@ import {
   syncDefaultApproverToSettings,
 } from "@/lib/master-data-api";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import {
   masterApproverSchema,
   masterClusterSchema,
@@ -80,6 +81,8 @@ export async function PATCH(
     );
   }
 
+  const clientIp = getClientIp(request);
+
   try {
     if (entity === "clusters") {
       const existing = await prisma.masterCluster.findUnique({ where: { id } });
@@ -122,6 +125,17 @@ export async function PATCH(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_UPDATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Cluster: ${updated.name}`,
+        summary: `Memperbarui cluster "${updated.name}" (${updated.isActive ? "Aktif" : "Nonaktif"}).`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json({
         item: {
           id: updated.id.toString(),
@@ -173,6 +187,17 @@ export async function PATCH(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_UPDATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Lingkup: ${updated.name}`,
+        summary: `Memperbarui lingkup "${updated.name}" (${updated.isActive ? "Aktif" : "Nonaktif"}).`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json({
         item: {
           id: updated.id.toString(),
@@ -220,6 +245,17 @@ export async function PATCH(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_UPDATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: updated.value,
+        summary: `Memperbarui kategori biaya "${updated.value}" (${updated.isActive ? "Aktif" : "Nonaktif"}).`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json({
         item: {
           id: updated.id.toString(),
@@ -262,6 +298,17 @@ export async function PATCH(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_UPDATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Unit: ${updated.name}`,
+        summary: `Memperbarui divisi/unit "${updated.name}" (${updated.isActive ? "Aktif" : "Nonaktif"}).`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json({
         item: {
           id: updated.id.toString(),
@@ -284,6 +331,8 @@ export async function PATCH(
 
     const parsed = masterApproverSchema.safeParse({
       step: body.step ?? existing.step,
+      clusterName:
+        body.clusterName !== undefined ? body.clusterName : existing.clusterName,
       title: body.title ?? existing.title,
       name: body.name !== undefined ? body.name : existing.name,
       email: body.email !== undefined ? body.email : existing.email,
@@ -298,31 +347,38 @@ export async function PATCH(
       );
     }
 
+    const clusterName = parsed.data.clusterName.trim();
     const isDefault = parsed.data.isDefault ?? existing.isDefault;
     const isActive = isDefault ? true : (parsed.data.isActive ?? existing.isActive);
+    const shouldSyncSettings =
+      isDefault && (clusterName === "" || clusterName === "Head Office");
 
     const updated = await prisma.$transaction(async (tx) => {
       if (isDefault) {
         await tx.masterApprover.updateMany({
           where: {
             step: parsed.data.step,
+            clusterName,
             isDefault: true,
             id: { not: id },
           },
           data: { isDefault: false },
         });
-        await syncDefaultApproverToSettings(
-          tx,
-          parsed.data.step,
-          parsed.data.title,
-          parsed.data.email
-        );
+        if (shouldSyncSettings) {
+          await syncDefaultApproverToSettings(
+            tx,
+            parsed.data.step,
+            parsed.data.title,
+            parsed.data.email
+          );
+        }
       }
 
       return tx.masterApprover.update({
         where: { id },
         data: {
           step: parsed.data.step,
+          clusterName,
           title: parsed.data.title,
           name: parsed.data.name,
           email: parsed.data.email,
@@ -334,12 +390,25 @@ export async function PATCH(
     });
 
     invalidateMasterDataCache();
-    if (isDefault) invalidateAppSettingsCache();
+    if (shouldSyncSettings) invalidateAppSettingsCache();
+
+    await recordAuditLog({
+      category: "MASTER_DATA",
+      action: "MASTER_UPDATED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: `${updated.title} (${clusterName || "Umum"})`,
+      summary: `Memperbarui Atasan Tahap ${updated.step} "${updated.title}" untuk ${clusterName || "Semua Cluster"}${updated.email ? ` (${updated.email})` : ""}${updated.isDefault ? " [Bawaan]" : ""}.`,
+      ipAddress: clientIp,
+    });
 
     return NextResponse.json({
       item: {
         id: updated.id.toString(),
         step: updated.step,
+        clusterName: updated.clusterName,
         title: updated.title,
         name: updated.name,
         email: updated.email,
@@ -402,7 +471,10 @@ export async function DELETE(
     );
   }
 
+  const clientIp = getClientIp(request);
+
   try {
+    let deletedLabel = "";
     if (entity === "clusters") {
       const existing = await prisma.masterCluster.findUnique({ where: { id } });
       if (!existing) {
@@ -422,6 +494,7 @@ export async function DELETE(
           );
         }
       }
+      deletedLabel = `Cluster: ${existing.name}`;
       await prisma.masterCluster.delete({ where: { id } });
     } else if (entity === "scopes") {
       const existing = await prisma.masterScope.findUnique({ where: { id } });
@@ -442,16 +515,36 @@ export async function DELETE(
           );
         }
       }
+      deletedLabel = `Lingkup: ${existing.name}`;
       await prisma.masterScope.delete({ where: { id } });
     } else if (entity === "cost-categories") {
+      const existing = await prisma.masterCostCategory.findUnique({ where: { id } });
+      deletedLabel = existing?.value ?? `Kategori #${id.toString()}`;
       await prisma.masterCostCategory.delete({ where: { id } });
     } else if (entity === "units") {
+      const existing = await prisma.masterUnit.findUnique({ where: { id } });
+      deletedLabel = `Unit: ${existing?.name ?? id.toString()}`;
       await prisma.masterUnit.delete({ where: { id } });
     } else {
+      const existing = await prisma.masterApprover.findUnique({ where: { id } });
+      deletedLabel = existing
+        ? `${existing.title} (${existing.clusterName || "Umum"})`
+        : `Atasan #${id.toString()}`;
       await prisma.masterApprover.delete({ where: { id } });
     }
 
     invalidateMasterDataCache();
+    await recordAuditLog({
+      category: "MASTER_DATA",
+      action: "MASTER_DELETED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: deletedLabel,
+      summary: `Menghapus item Data Master "${deletedLabel}".`,
+      ipAddress: clientIp,
+    });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleMasterDbError(error);

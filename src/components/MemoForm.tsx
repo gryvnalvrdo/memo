@@ -194,27 +194,85 @@ export function MemoForm({
     [masterData.units]
   );
 
-  const approver1Presets = useMemo(
-    () =>
-      masterData.approvers
-        .filter((a) => a.step === 1)
-        .map((a) => ({
-          value: a.id,
-          label: a.name ? `${a.title} — ${a.name}` : a.title,
-        })),
-    [masterData.approvers]
-  );
+  const approver1Presets = useMemo(() => {
+    const items = masterData.approvers.filter((a) => a.step === 1);
+    const rank = (a: (typeof items)[number]) =>
+      a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
+    return [...items]
+      .sort((a, b) => {
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+        return a.sortOrder - b.sortOrder;
+      })
+      .map((a) => ({
+        value: a.id,
+        label: a.name ? `${a.title} — ${a.name}` : a.title,
+        badge: a.clusterName || "Umum",
+      }));
+  }, [masterData.approvers, cluster]);
 
-  const approver2Presets = useMemo(
-    () =>
-      masterData.approvers
-        .filter((a) => a.step === 2)
-        .map((a) => ({
-          value: a.id,
-          label: a.name ? `${a.title} — ${a.name}` : a.title,
-        })),
-    [masterData.approvers]
-  );
+  const approver2Presets = useMemo(() => {
+    const items = masterData.approvers.filter((a) => a.step === 2);
+    const rank = (a: (typeof items)[number]) =>
+      a.clusterName === cluster ? 0 : a.clusterName === "" ? 1 : 2;
+    return [...items]
+      .sort((a, b) => {
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+        return a.sortOrder - b.sortOrder;
+      })
+      .map((a) => ({
+        value: a.id,
+        label: a.name ? `${a.title} — ${a.name}` : a.title,
+        badge: a.clusterName || "Umum",
+      }));
+  }, [masterData.approvers, cluster]);
+
+  function handleClusterChange(nextCluster: string) {
+    setCluster(nextCluster);
+    if (mode !== "create") return;
+
+    const pickDefault = (
+      step: 1 | 2,
+      fallbackTitle: string,
+      fallbackEmail: string
+    ) => {
+      const exactDefault = masterData.approvers.find(
+        (a) => a.step === step && a.clusterName === nextCluster && a.isDefault
+      );
+      if (exactDefault) return exactDefault;
+      const exactAny = masterData.approvers.find(
+        (a) => a.step === step && a.clusterName === nextCluster
+      );
+      if (exactAny) return exactAny;
+      const globalDefault = masterData.approvers.find(
+        (a) => a.step === step && a.clusterName === "" && a.isDefault
+      );
+      if (globalDefault) return globalDefault;
+      return { id: "", title: fallbackTitle, email: fallbackEmail };
+    };
+
+    const next1 = pickDefault(
+      1,
+      defaultApprovers.approver1Title,
+      defaultApprovers.approver1Email
+    );
+    const next2 = pickDefault(
+      2,
+      defaultApprovers.approver2Title,
+      defaultApprovers.approver2Email
+    );
+
+    setSelectedApprover1Id(next1.id);
+    setApprover1Title(next1.title);
+    setApprover1Email(next1.email);
+
+    setSelectedApprover2Id(next2.id);
+    setApprover2Title(next2.title);
+    setApprover2Email(next2.email);
+  }
 
   const monthOptions = useMemo(
     () =>
@@ -495,7 +553,7 @@ export function MemoForm({
                 <SelectDropdown
                   id="cluster"
                   value={cluster}
-                  onChange={setCluster}
+                  onChange={handleClusterChange}
                   options={clusterOptions}
                 />
               </div>

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus } from "@prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { invalidateMemosCache } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
@@ -127,6 +128,20 @@ export async function POST(
   });
 
   invalidateMemosCache();
+
+  await recordAuditLog({
+    category: "MEMO",
+    action: "MEMO_WITHDRAWN",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: updated.nomorSurat,
+    summary: reason
+      ? `Menarik memo ${updated.nomorSurat} kembali ke draf: ${reason}`
+      : `Menarik memo ${updated.nomorSurat} kembali ke draf.`,
+    ipAddress: clientIp,
+  });
 
   return NextResponse.json({ memo: serializeMemo(updated) });
 }

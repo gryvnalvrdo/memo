@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, Prisma } from "@prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
 import {
@@ -280,6 +281,18 @@ export async function POST(request: NextRequest) {
 
   invalidateMemoCounterCache();
   invalidateMemosCache();
+
+  await recordAuditLog({
+    category: "MEMO",
+    action: "MEMO_CREATED",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: createdMemo.nomorSurat,
+    summary: `Membuat memo (${submitNow ? "langsung diajukan" : "draf"}) untuk cluster ${createdMemo.cluster}: ${createdMemo.perihalSurat}`,
+    ipAddress: clientIp,
+  });
 
   let dispatchInfo: Awaited<ReturnType<typeof issueStepTokenAndDispatchEmail>> | null =
     null;

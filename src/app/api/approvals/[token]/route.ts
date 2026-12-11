@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, NotificationType } from "@prisma/client";
+import { recordAuditLog } from "@/lib/audit";
 import { sendApprover1FyiEmail } from "@/lib/email";
 import {
   getAppSettingsCached,
@@ -340,6 +341,30 @@ export async function POST(
 
   invalidateNotificationsCache();
   invalidateMemosCache();
+
+  await recordAuditLog({
+    category: "MEMO",
+    action:
+      txResult.action === "APPROVE"
+        ? "APPROVAL_APPROVED"
+        : txResult.action === "REVISION"
+          ? "APPROVAL_REVISION"
+          : "APPROVAL_REJECTED",
+    actorName: txResult.approverTitle,
+    actorEmail:
+      txResult.step === 1
+        ? txResult.memo.approver1Email
+        : txResult.memo.approver2Email,
+    actorRole: `ATASAN_${txResult.step}`,
+    targetLabel: txResult.memo.nomorSurat,
+    summary:
+      txResult.action === "APPROVE"
+        ? `Atasan ${txResult.step} (${txResult.approverTitle}) menyetujui memo ${txResult.memo.nomorSurat}.`
+        : txResult.action === "REVISION"
+          ? `Atasan ${txResult.step} (${txResult.approverTitle}) meminta revisi memo ${txResult.memo.nomorSurat}: ${trimmedNote}`
+          : `Atasan ${txResult.step} (${txResult.approverTitle}) menolak memo ${txResult.memo.nomorSurat}: ${trimmedNote}`,
+    ipAddress: ip,
+  });
 
   let nextStepDevUrl: string | undefined;
 

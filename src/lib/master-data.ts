@@ -41,6 +41,7 @@ export interface MasterUnitItem {
 export interface MasterApproverItem {
   id: string;
   step: number;
+  clusterName: string;
   title: string;
   name: string;
   email: string;
@@ -105,13 +106,14 @@ export const getMasterDataCached = unstable_cache(
             SELECT json_agg(json_build_object(
               'id', a."id"::text,
               'step', a."step",
+              'clusterName', a."clusterName",
               'title', a."title",
               'name', a."name",
               'email', a."email",
               'isDefault', a."isDefault",
               'isActive', a."isActive",
               'sortOrder', a."sortOrder"
-            ) ORDER BY a."step" ASC, a."sortOrder" ASC, a."id" ASC)
+            ) ORDER BY a."clusterName" ASC, a."step" ASC, a."sortOrder" ASC, a."id" ASC)
             FROM "MasterApprover" a
           ), '[]'::json)
         ) AS payload

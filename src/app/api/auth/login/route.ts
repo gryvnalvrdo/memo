@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { recordAuditLog } from "@/lib/audit";
 import { createSessionJwt, setSessionCookie } from "@/lib/auth";
 import {
   checkRateLimitPersistent,
@@ -50,6 +51,15 @@ export async function POST(request: NextRequest) {
 
   if (!user || !user.isActive) {
     await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
+    await recordAuditLog({
+      category: "AUTH",
+      action: "LOGIN_FAILED",
+      actorName: email,
+      actorEmail: email,
+      targetLabel: email,
+      summary: "Percobaan login gagal (akun tidak ditemukan atau nonaktif).",
+      ipAddress: ip,
+    });
     return NextResponse.json(
       { error: "Email atau kata sandi salah." },
       { status: 401 }
@@ -58,6 +68,17 @@ export async function POST(request: NextRequest) {
 
   const passwordValid = await bcrypt.compare(parsed.data.password, user.passwordHash);
   if (!passwordValid) {
+    await recordAuditLog({
+      category: "AUTH",
+      action: "LOGIN_FAILED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: user.email,
+      summary: "Percobaan login gagal (kata sandi salah).",
+      ipAddress: ip,
+    });
     return NextResponse.json(
       { error: "Email atau kata sandi salah." },
       { status: 401 }
@@ -73,6 +94,18 @@ export async function POST(request: NextRequest) {
   });
 
   await setSessionCookie(jwt);
+
+  await recordAuditLog({
+    category: "AUTH",
+    action: "LOGIN_SUCCESS",
+    actorId: user.id,
+    actorName: user.name,
+    actorEmail: user.email,
+    actorRole: user.role,
+    targetLabel: user.email,
+    summary: `Berhasil masuk ke portal HRD sebagai ${user.role === "ADMIN" ? "Admin HRD" : "Staf HRD"}.`,
+    ipAddress: ip,
+  });
 
   return NextResponse.json({
     user: {

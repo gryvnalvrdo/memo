@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import {
   invalidateAppSettingsCache,
@@ -11,7 +12,7 @@ import {
   syncDefaultApproverToSettings,
 } from "@/lib/master-data-api";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import {
   masterApproverSchema,
   masterClusterSchema,
@@ -78,6 +79,8 @@ export async function POST(
     );
   }
 
+  const clientIp = getClientIp(request);
+
   try {
     if (entity === "clusters") {
       const parsed = masterClusterSchema.safeParse(body);
@@ -98,6 +101,17 @@ export async function POST(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_CREATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Cluster: ${created.name}`,
+        summary: `Menambahkan cluster baru "${created.name}".`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json(
         {
           item: {
@@ -130,6 +144,17 @@ export async function POST(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_CREATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Lingkup: ${created.name}`,
+        summary: `Menambahkan lingkup surat "${created.name}".`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json(
         {
           item: {
@@ -168,6 +193,17 @@ export async function POST(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_CREATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: created.value,
+        summary: `Menambahkan kategori biaya "${created.value}".`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json(
         {
           item: {
@@ -203,6 +239,17 @@ export async function POST(
         },
       });
       invalidateMasterDataCache();
+      await recordAuditLog({
+        category: "MASTER_DATA",
+        action: "MASTER_CREATED",
+        actorId: user.id,
+        actorName: user.name,
+        actorEmail: user.email,
+        actorRole: user.role,
+        targetLabel: `Unit: ${created.name}`,
+        summary: `Menambahkan divisi/unit "${created.name}" (${created.kind}).`,
+        ipAddress: clientIp,
+      });
       return NextResponse.json(
         {
           item: {
@@ -226,21 +273,30 @@ export async function POST(
       );
     }
 
+    const clusterName = parsed.data.clusterName.trim();
     const isDefault = parsed.data.isDefault ?? false;
     const isActive = isDefault ? true : (parsed.data.isActive ?? true);
+    const shouldSyncSettings =
+      isDefault && (clusterName === "" || clusterName === "Head Office");
 
     const created = await prisma.$transaction(async (tx) => {
       if (isDefault) {
         await tx.masterApprover.updateMany({
-          where: { step: parsed.data.step, isDefault: true },
+          where: {
+            step: parsed.data.step,
+            clusterName,
+            isDefault: true,
+          },
           data: { isDefault: false },
         });
-        await syncDefaultApproverToSettings(
-          tx,
-          parsed.data.step,
-          parsed.data.title,
-          parsed.data.email
-        );
+        if (shouldSyncSettings) {
+          await syncDefaultApproverToSettings(
+            tx,
+            parsed.data.step,
+            parsed.data.title,
+            parsed.data.email
+          );
+        }
       }
       const maxSort = await tx.masterApprover.aggregate({
         _max: { sortOrder: true },
@@ -248,6 +304,7 @@ export async function POST(
       return tx.masterApprover.create({
         data: {
           step: parsed.data.step,
+          clusterName,
           title: parsed.data.title,
           name: parsed.data.name,
           email: parsed.data.email,
@@ -259,13 +316,26 @@ export async function POST(
     });
 
     invalidateMasterDataCache();
-    if (isDefault) invalidateAppSettingsCache();
+    if (shouldSyncSettings) invalidateAppSettingsCache();
+
+    await recordAuditLog({
+      category: "MASTER_DATA",
+      action: "MASTER_CREATED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: `${created.title} (${clusterName || "Umum"})`,
+      summary: `Menambahkan Atasan Tahap ${created.step} "${created.title}" untuk ${clusterName || "Semua Cluster"}${created.email ? ` (${created.email})` : ""}.`,
+      ipAddress: clientIp,
+    });
 
     return NextResponse.json(
       {
         item: {
           id: created.id.toString(),
           step: created.step,
+          clusterName: created.clusterName,
           title: created.title,
           name: created.name,
           email: created.email,

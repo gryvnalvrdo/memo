@@ -90,30 +90,63 @@ async function main() {
     });
   }
 
-  const existingApprovers = await prisma.masterApprover.count();
-  if (existingApprovers === 0) {
-    await prisma.masterApprover.createMany({
-      data: [
-        {
-          step: 1,
-          title: "SPV HRGA HO",
-          name: "",
-          email: "",
-          isDefault: true,
-          isActive: true,
-          sortOrder: 1,
-        },
-        {
-          step: 2,
-          title: "Manager HRGA",
-          name: "",
-          email: "",
-          isDefault: true,
-          isActive: true,
-          sortOrder: 2,
-        },
-      ],
+  const defaultClusterApprovers = [
+    {
+      step: 1,
+      clusterName: "Head Office",
+      title: "SPV HRGA HO",
+      sortOrder: 1,
+    },
+    {
+      step: 2,
+      clusterName: "Head Office",
+      title: "Manager HRGA",
+      sortOrder: 2,
+    },
+    {
+      step: 1,
+      clusterName: "Kotamobagu",
+      title: "SPV HRGA Kotamobagu",
+      sortOrder: 3,
+    },
+    {
+      step: 2,
+      clusterName: "Kotamobagu",
+      title: "Manager HRGA",
+      sortOrder: 4,
+    },
+    {
+      step: 1,
+      clusterName: "Bolang Mongondow",
+      title: "SPV HRGA Bolang Mongondow",
+      sortOrder: 5,
+    },
+    {
+      step: 2,
+      clusterName: "Bolang Mongondow",
+      title: "Manager HRGA",
+      sortOrder: 6,
+    },
+  ];
+
+  for (const preset of defaultClusterApprovers) {
+    const exists = await prisma.masterApprover.findFirst({
+      where: { step: preset.step, clusterName: preset.clusterName },
     });
+    if (!exists) {
+      await prisma.masterApprover.create({
+        data: {
+          step: preset.step,
+          clusterName: preset.clusterName,
+          title: preset.title,
+          name: "",
+          email: "",
+          isDefault: true,
+          isActive: true,
+          sortOrder: preset.sortOrder,
+        },
+      });
+    }
   }
 
   console.log("Seed completed successfully.");

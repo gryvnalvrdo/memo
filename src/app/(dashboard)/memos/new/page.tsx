@@ -8,6 +8,34 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function resolveApproverForCluster(
+  step: 1 | 2,
+  clusterName: string,
+  approvers: Awaited<ReturnType<typeof getActiveMasterDataCached>>["approvers"],
+  fallbackTitle: string,
+  fallbackEmail: string
+) {
+  const clusterDefault = approvers.find(
+    (a) => a.step === step && a.clusterName === clusterName && a.isDefault
+  );
+  if (clusterDefault) {
+    return { title: clusterDefault.title, email: clusterDefault.email };
+  }
+  const clusterAny = approvers.find(
+    (a) => a.step === step && a.clusterName === clusterName
+  );
+  if (clusterAny) {
+    return { title: clusterAny.title, email: clusterAny.email };
+  }
+  const globalDefault = approvers.find(
+    (a) => a.step === step && a.clusterName === "" && a.isDefault
+  );
+  if (globalDefault) {
+    return { title: globalDefault.title, email: globalDefault.email };
+  }
+  return { title: fallbackTitle, email: fallbackEmail };
+}
+
 export default async function NewMemoPage() {
   const [user, settings, lastNumber, masterData] = await Promise.all([
     getSessionUser(),
@@ -16,11 +44,20 @@ export default async function NewMemoPage() {
     getActiveMasterDataCached(),
   ]);
 
-  const defaultApp1 = masterData.approvers.find(
-    (a) => a.step === 1 && a.isDefault
+  const initialCluster = masterData.clusters[0]?.name ?? "Head Office";
+  const app1 = resolveApproverForCluster(
+    1,
+    initialCluster,
+    masterData.approvers,
+    settings.approver1Title,
+    settings.approver1Email
   );
-  const defaultApp2 = masterData.approvers.find(
-    (a) => a.step === 2 && a.isDefault
+  const app2 = resolveApproverForCluster(
+    2,
+    initialCluster,
+    masterData.approvers,
+    settings.approver2Title,
+    settings.approver2Email
   );
 
   return (
@@ -33,10 +70,10 @@ export default async function NewMemoPage() {
       closingText={settings.closingText}
       creatorName={user?.name ?? "Admin HRD"}
       defaultApprovers={{
-        approver1Title: defaultApp1?.title || settings.approver1Title,
-        approver1Email: defaultApp1?.email || settings.approver1Email,
-        approver2Title: defaultApp2?.title || settings.approver2Title,
-        approver2Email: defaultApp2?.email || settings.approver2Email,
+        approver1Title: app1.title,
+        approver1Email: app1.email,
+        approver2Title: app2.title,
+        approver2Email: app2.email,
       }}
       masterData={masterData}
     />

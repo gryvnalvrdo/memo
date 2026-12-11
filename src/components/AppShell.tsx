@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   CheckCheck,
+  ClipboardList,
   Database,
   FilePlus2,
   Home,
@@ -34,11 +35,12 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS = [
-  { href: "/", label: "Beranda", icon: Home },
-  { href: "/memos/new", label: "Buat Memo", icon: FilePlus2 },
-  { href: "/master-data", label: "Data Master", icon: Database },
-  { href: "/settings", label: "Pengaturan", icon: Settings },
+const BASE_NAV_ITEMS = [
+  { href: "/", label: "Beranda", icon: Home, adminOnly: false },
+  { href: "/memos/new", label: "Buat Memo", icon: FilePlus2, adminOnly: false },
+  { href: "/master-data", label: "Data Master", icon: Database, adminOnly: false },
+  { href: "/audit-logs", label: "Log Aktivitas", icon: ClipboardList, adminOnly: true },
+  { href: "/settings", label: "Pengaturan", icon: Settings, adminOnly: false },
 ];
 
 function getSectionTitle(pathname: string): string {
@@ -47,6 +49,7 @@ function getSectionTitle(pathname: string): string {
   if (pathname.endsWith("/edit")) return "Ubah Memo Internal";
   if (pathname.startsWith("/memos/")) return "Detail Memo Internal";
   if (pathname.startsWith("/master-data")) return "Data Master";
+  if (pathname.startsWith("/audit-logs")) return "Log Aktivitas";
   if (pathname.startsWith("/settings")) return "Pengaturan";
   return "Memo Internal";
 }
@@ -232,7 +235,9 @@ export function AppShell({
           className="flex-1 space-y-0.5 overflow-hidden p-3"
           aria-label="Navigasi utama"
         >
-          {NAV_ITEMS.map((item) => {
+          {BASE_NAV_ITEMS.filter(
+            (item) => !item.adminOnly || userRole === "ADMIN"
+          ).map((item) => {
             const Icon = item.icon;
             const active =
               item.href === "/"

@@ -85,6 +85,10 @@ export function MasterDataClient({
   const [newUnitName, setNewUnitName] = useState("");
   const [newUnitKind, setNewUnitKind] = useState("ALL");
   const [newAppStep, setNewAppStep] = useState("1");
+  const [newAppCluster, setNewAppCluster] = useState(
+    initialData.clusters[0]?.name ?? ""
+  );
+  const [appClusterFilter, setAppClusterFilter] = useState("ALL");
   const [newAppTitle, setNewAppTitle] = useState("");
   const [newAppName, setNewAppName] = useState("");
   const [newAppEmail, setNewAppEmail] = useState("");
@@ -96,6 +100,7 @@ export function MasterDataClient({
   const [editCode, setEditCode] = useState("");
   const [editKind, setEditKind] = useState("ALL");
   const [editStep, setEditStep] = useState("1");
+  const [editApproverCluster, setEditApproverCluster] = useState("");
   const [editTitle, setEditTitle] = useState("");
   const [editApproverName, setEditApproverName] = useState("");
   const [editApproverEmail, setEditApproverEmail] = useState("");
@@ -236,6 +241,31 @@ export function MasterDataClient({
       }),
     [data]
   );
+
+  const approverClusterOptions = useMemo(
+    () => [
+      { value: "", label: "Semua Cluster (Umum)" },
+      ...data.clusters.map((c) => ({ value: c.name, label: c.name })),
+    ],
+    [data.clusters]
+  );
+
+  const approverFilterOptions = useMemo(
+    () => [
+      { value: "ALL", label: "Semua Cluster" },
+      { value: "__GENERAL__", label: "Khusus Umum" },
+      ...data.clusters.map((c) => ({ value: c.name, label: c.name })),
+    ],
+    [data.clusters]
+  );
+
+  const filteredApprovers = useMemo(() => {
+    if (appClusterFilter === "ALL") return data.approvers;
+    if (appClusterFilter === "__GENERAL__") {
+      return data.approvers.filter((a) => !a.clusterName);
+    }
+    return data.approvers.filter((a) => a.clusterName === appClusterFilter);
+  }, [data.approvers, appClusterFilter]);
 
   function renderStatusChip(isActive: boolean) {
     return (
@@ -970,6 +1000,7 @@ export function MasterDataClient({
                     "approvers",
                     {
                       step: Number(newAppStep),
+                      clusterName: newAppCluster,
                       title: newAppTitle.trim(),
                       name: newAppName.trim(),
                       email: newAppEmail.trim(),
@@ -985,12 +1016,12 @@ export function MasterDataClient({
                 }}
                 className="grid grid-cols-1 gap-3 border-b border-[#e5e5e0] bg-[#fafaf8] p-4 sm:grid-cols-12 sm:items-end"
               >
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <label
                     htmlFor="newAppStep"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
                   >
-                    Tahap Persetujuan
+                    Tahap
                   </label>
                   <SelectDropdown
                     id="newAppStep"
@@ -999,7 +1030,21 @@ export function MasterDataClient({
                     options={STEP_OPTIONS}
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="newAppCluster"
+                    className="mb-1 block text-xs font-medium text-[#575b61]"
+                  >
+                    Cluster
+                  </label>
+                  <SelectDropdown
+                    id="newAppCluster"
+                    value={newAppCluster}
+                    onChange={setNewAppCluster}
+                    options={approverClusterOptions}
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <label
                     htmlFor="newAppTitle"
                     className="mb-1 block text-xs font-medium text-[#575b61]"
@@ -1057,7 +1102,7 @@ export function MasterDataClient({
                       onChange={(e) => setNewAppDefault(e.target.checked)}
                       className="h-3.5 w-3.5 rounded border-[#d6d6d0] accent-[#18191c]"
                     />
-                    <span>Jadikan bawaan</span>
+                    <span>Bawaan cluster</span>
                   </label>
                   <button
                     type="submit"
@@ -1071,11 +1116,26 @@ export function MasterDataClient({
               </form>
             )}
 
+            <div className="flex flex-col gap-2 border-b border-[#efefec] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs text-[#575b61]">
+                Setiap cluster dapat memiliki pejabat bawaan Tahap 1 dan Tahap 2 sendiri yang otomatis terpilih saat membuat memo.
+              </div>
+              <SelectDropdown
+                ariaLabel="Saring atasan berdasarkan cluster"
+                size="sm"
+                value={appClusterFilter}
+                onChange={setAppClusterFilter}
+                options={approverFilterOptions}
+                className="sm:w-52"
+              />
+            </div>
+
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-[#e5e5e0] text-left text-sm">
                 <thead className="bg-[#fafaf8] text-xs font-medium text-[#575b61]">
                   <tr>
                     <th className="px-5 py-3 w-28">Tahap</th>
+                    <th className="px-4 py-3 w-40">Cluster</th>
                     <th className="px-4 py-3">Jabatan</th>
                     <th className="px-4 py-3">Nama</th>
                     <th className="px-4 py-3">Email Gmail</th>
@@ -1084,155 +1144,183 @@ export function MasterDataClient({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#efefec] bg-white">
-                  {data.approvers.map((item: MasterApproverItem) => {
-                    const isEditing = editingKey === `approvers:${item.id}`;
-                    return (
-                      <tr key={item.id} className="hover:bg-[#fafaf8]">
-                        {isEditing ? (
-                          <>
-                            <td className="px-5 py-2.5">
-                              <SelectDropdown
-                                size="sm"
-                                value={editStep}
-                                onChange={setEditStep}
-                                options={STEP_OPTIONS}
-                              />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <input
-                                type="text"
-                                value={editTitle}
-                                onChange={(e) => setEditTitle(e.target.value)}
-                                aria-label="Ubah jabatan atasan"
-                                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
-                              />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <input
-                                type="text"
-                                value={editApproverName}
-                                onChange={(e) =>
-                                  setEditApproverName(e.target.value)
-                                }
-                                aria-label="Ubah nama atasan"
-                                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
-                              />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <input
-                                type="email"
-                                spellCheck={false}
-                                value={editApproverEmail}
-                                onChange={(e) =>
-                                  setEditApproverEmail(e.target.value)
-                                }
-                                aria-label="Ubah email atasan"
-                                className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
-                              />
-                            </td>
-                            <td className="px-4 py-2.5">
-                              {renderStatusChip(item.isActive)}
-                            </td>
-                            <td className="px-5 py-2.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handlePatch(
-                                      "approvers",
-                                      item.id,
-                                      {
-                                        step: Number(editStep),
-                                        title: editTitle,
-                                        name: editApproverName,
-                                        email: editApproverEmail,
-                                      },
-                                      "Data atasan diperbarui."
-                                    )
+                  {filteredApprovers.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-5 py-8 text-center text-xs text-[#787d85]"
+                      >
+                        Belum ada atasan terdaftar untuk cluster ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredApprovers.map((item: MasterApproverItem) => {
+                      const isEditing = editingKey === `approvers:${item.id}`;
+                      return (
+                        <tr key={item.id} className="hover:bg-[#fafaf8]">
+                          {isEditing ? (
+                            <>
+                              <td className="px-5 py-2.5">
+                                <SelectDropdown
+                                  size="sm"
+                                  value={editStep}
+                                  onChange={setEditStep}
+                                  options={STEP_OPTIONS}
+                                />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <SelectDropdown
+                                  size="sm"
+                                  value={editApproverCluster}
+                                  onChange={setEditApproverCluster}
+                                  options={approverClusterOptions}
+                                />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <input
+                                  type="text"
+                                  value={editTitle}
+                                  onChange={(e) => setEditTitle(e.target.value)}
+                                  aria-label="Ubah jabatan atasan"
+                                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <input
+                                  type="text"
+                                  value={editApproverName}
+                                  onChange={(e) =>
+                                    setEditApproverName(e.target.value)
                                   }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#18191c] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2b2d33]"
-                                >
-                                  <Check aria-hidden="true" className="h-3 w-3" />
-                                  Simpan
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingKey(null)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8]"
-                                >
-                                  <X aria-hidden="true" className="h-3 w-3" />
-                                  Batal
-                                </button>
-                              </div>
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td className="px-5 py-3 text-xs font-medium text-[#141517] whitespace-nowrap">
-                              <span className="rounded bg-[#f2f2ee] px-2 py-0.5 text-[11px] font-medium text-[#141517]">
-                                Tahap {item.step}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-xs font-medium text-[#141517]">
-                              <div className="flex items-center gap-2">
-                                <span>{item.title}</span>
-                                {item.isDefault && (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-[#d4d4cc] bg-[#f4f4f1] px-2 py-0.5 text-[10px] font-medium text-[#141517]">
-                                    <Star
-                                      aria-hidden="true"
-                                      className="h-2.5 w-2.5 fill-[#141517]"
-                                    />
-                                    Bawaan
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-xs text-[#575b61]">
-                              {item.name || "—"}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-[#575b61]">
-                              {item.email || "Belum diisi"}
-                            </td>
-                            <td className="px-4 py-3">
-                              {renderStatusChip(item.isActive)}
-                            </td>
-                            <td className="px-5 py-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                {isAdmin && !item.isDefault && (
+                                  aria-label="Ubah nama atasan"
+                                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <input
+                                  type="email"
+                                  spellCheck={false}
+                                  value={editApproverEmail}
+                                  onChange={(e) =>
+                                    setEditApproverEmail(e.target.value)
+                                  }
+                                  aria-label="Ubah email atasan"
+                                  className="w-full rounded-lg border border-[#d6d6d0] bg-white px-2.5 py-1.5 text-xs focus:border-[#18191c] focus:outline-none"
+                                />
+                              </td>
+                              <td className="px-4 py-2.5">
+                                {renderStatusChip(item.isActive)}
+                              </td>
+                              <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() =>
                                       handlePatch(
                                         "approvers",
                                         item.id,
-                                        { isDefault: true },
-                                        `${item.title} dijadikan atasan bawaan Tahap ${item.step}.`
+                                        {
+                                          step: Number(editStep),
+                                          clusterName: editApproverCluster,
+                                          title: editTitle,
+                                          name: editApproverName,
+                                          email: editApproverEmail,
+                                        },
+                                        "Data atasan diperbarui."
                                       )
                                     }
-                                    className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#18191c] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#2b2d33]"
                                   >
-                                    Jadikan Bawaan
+                                    <Check aria-hidden="true" className="h-3 w-3" />
+                                    Simpan
                                   </button>
-                                )}
-                                {renderRowActions(
-                                  "approvers",
-                                  item.id,
-                                  item.isActive,
-                                  () => {
-                                    setEditingKey(`approvers:${item.id}`);
-                                    setEditStep(String(item.step));
-                                    setEditTitle(item.title);
-                                    setEditApproverName(item.name);
-                                    setEditApproverEmail(item.email);
-                                  }
-                                )}
-                              </div>
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingKey(null)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#575b61] hover:bg-[#fafaf8]"
+                                  >
+                                    <X aria-hidden="true" className="h-3 w-3" />
+                                    Batal
+                                  </button>
+                                </div>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="px-5 py-3 text-xs font-medium text-[#141517] whitespace-nowrap">
+                                <span className="rounded bg-[#f2f2ee] px-2 py-0.5 text-[11px] font-medium text-[#141517]">
+                                  Tahap {item.step}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#141517] whitespace-nowrap">
+                                <span className="inline-flex rounded border border-[#e5e5e0] bg-[#fafaf8] px-2 py-0.5 text-[11px] font-medium text-[#141517]">
+                                  {item.clusterName || "Semua Cluster"}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs font-medium text-[#141517]">
+                                <div className="flex items-center gap-2">
+                                  <span>{item.title}</span>
+                                  {item.isDefault && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-[#d4d4cc] bg-[#f4f4f1] px-2 py-0.5 text-[10px] font-medium text-[#141517]">
+                                      <Star
+                                        aria-hidden="true"
+                                        className="h-2.5 w-2.5 fill-[#141517]"
+                                      />
+                                      Bawaan
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#575b61]">
+                                {item.name || "—"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-[#575b61]">
+                                {item.email || "Belum diisi"}
+                              </td>
+                              <td className="px-4 py-3">
+                                {renderStatusChip(item.isActive)}
+                              </td>
+                              <td className="px-5 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {isAdmin && !item.isDefault && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handlePatch(
+                                          "approvers",
+                                          item.id,
+                                          { isDefault: true },
+                                          `${item.title} dijadikan atasan bawaan Tahap ${item.step} (${item.clusterName || "Semua Cluster"}).`
+                                        )
+                                      }
+                                      className="cursor-pointer rounded-lg border border-[#e5e5e0] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+                                    >
+                                      Jadikan Bawaan
+                                    </button>
+                                  )}
+                                  {renderRowActions(
+                                    "approvers",
+                                    item.id,
+                                    item.isActive,
+                                    () => {
+                                      setEditingKey(`approvers:${item.id}`);
+                                      setEditStep(String(item.step));
+                                      setEditApproverCluster(
+                                        item.clusterName ?? ""
+                                      );
+                                      setEditTitle(item.title);
+                                      setEditApproverName(item.name);
+                                      setEditApproverEmail(item.email);
+                                    }
+                                  )}
+                                </div>
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

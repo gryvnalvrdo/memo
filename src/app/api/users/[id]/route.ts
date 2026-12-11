@@ -1,9 +1,10 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import { getSessionUser, invalidateAuthUserCache } from "@/lib/auth";
 import { invalidateUsersListCache } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { userUpdateSchema } from "@/lib/validation";
 
 function parseBigIntId(raw: string): bigint | null {
@@ -138,6 +139,35 @@ export async function PATCH(
 
   invalidateAuthUserCache();
   invalidateUsersListCache();
+
+  const changes: string[] = [];
+  if (parsed.data.role !== undefined && parsed.data.role !== existing.role) {
+    changes.push(`peran -> ${parsed.data.role === "ADMIN" ? "Admin HRD" : "Staf HRD"}`);
+  }
+  if (
+    parsed.data.isActive !== undefined &&
+    parsed.data.isActive !== existing.isActive
+  ) {
+    changes.push(parsed.data.isActive ? "diaktifkan" : "dinonaktifkan");
+  }
+  if (parsed.data.newPassword) {
+    changes.push("sandi direset");
+  }
+  if (parsed.data.name !== undefined && parsed.data.name !== existing.name) {
+    changes.push(`nama -> "${updated.name}"`);
+  }
+
+  await recordAuditLog({
+    category: "USERS",
+    action: "USER_UPDATED",
+    actorId: currentUser.id,
+    actorName: currentUser.name,
+    actorEmail: currentUser.email,
+    actorRole: currentUser.role,
+    targetLabel: updated.email,
+    summary: `Memperbarui akun ${updated.email}${changes.length > 0 ? ` (${changes.join(", ")})` : ""}.`,
+    ipAddress: getClientIp(request),
+  });
 
   return NextResponse.json({
     user: {

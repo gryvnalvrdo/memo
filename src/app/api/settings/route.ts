@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { NextResponse, type NextRequest } from "next/server";
+import { recordAuditLog } from "@/lib/audit";
 import {
   createSessionJwt,
   getSessionUser,
@@ -15,7 +16,7 @@ import {
   invalidateUsersListCache,
 } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
 import {
   changePasswordSchema,
@@ -98,6 +99,8 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
+  const clientIp = getClientIp(request);
+
   if (body.mode === "password") {
     const parsedPwd = changePasswordSchema.safeParse(body);
     if (!parsedPwd.success) {
@@ -149,6 +152,18 @@ export async function PATCH(request: NextRequest) {
     await setSessionCookie(freshJwt);
     invalidateAuthUserCache();
 
+    await recordAuditLog({
+      category: "SETTINGS",
+      action: "PASSWORD_CHANGED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: user.email,
+      summary: "Mengubah kata sandi akun dan mencabut sesi perangkat lain.",
+      ipAddress: clientIp,
+    });
+
     return NextResponse.json({ ok: true });
   }
 
@@ -169,6 +184,19 @@ export async function PATCH(request: NextRequest) {
 
     invalidateAuthUserCache();
     invalidateUsersListCache();
+
+    await recordAuditLog({
+      category: "SETTINGS",
+      action: "PROFILE_UPDATED",
+      actorId: user.id,
+      actorName: updated.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: user.email,
+      summary: `Mengubah nama profil menjadi "${updated.name}".`,
+      ipAddress: clientIp,
+    });
+
     return NextResponse.json({ ok: true, profileName: updated.name });
   }
 
@@ -194,6 +222,18 @@ export async function PATCH(request: NextRequest) {
     });
     await setSessionCookie(freshJwt);
     invalidateAuthUserCache();
+
+    await recordAuditLog({
+      category: "AUTH",
+      action: "SESSIONS_REVOKED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: user.email,
+      summary: "Mencabut paksa seluruh sesi login di perangkat lain.",
+      ipAddress: clientIp,
+    });
 
     return NextResponse.json({ ok: true });
   }
@@ -280,6 +320,18 @@ export async function PATCH(request: NextRequest) {
       invalidateAuthUserCache();
       invalidateUsersListCache();
     }
+
+    await recordAuditLog({
+      category: "SETTINGS",
+      action: "SETTINGS_UPDATED",
+      actorId: user.id,
+      actorName: profileName?.trim() || user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: settingData.companyName,
+      summary: `Memperbarui Kop PDF/penomoran (${settingData.memoPrefix}, divisi ${settingData.defaultDivision.toUpperCase()})${result.updatedNextSeq !== undefined ? `, nomor urut berikutnya diset ke ${result.updatedNextSeq}` : ""}.`,
+      ipAddress: clientIp,
+    });
 
     return NextResponse.json({
       settings: serializeSettings(result.savedSettings),

@@ -9,22 +9,26 @@ function getEdgeSecret(): Uint8Array | null {
   return new TextEncoder().encode(secret);
 }
 
-async function hasValidSession(request: NextRequest): Promise<boolean> {
+async function inspectSession(
+  request: NextRequest
+): Promise<{ valid: true; role: "ADMIN" | "HRD" } | { valid: false }> {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const secret = getEdgeSecret();
-  if (!token || !secret) return false;
+  if (!token || !secret) return { valid: false };
 
   try {
     const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
-    return (
+    const valid =
       typeof payload.sub === "string" &&
       typeof payload.email === "string" &&
       typeof payload.name === "string" &&
       typeof payload.tv === "number" &&
-      (payload.role === "ADMIN" || payload.role === "HRD")
-    );
+      (payload.role === "ADMIN" || payload.role === "HRD");
+
+    if (!valid) return { valid: false };
+    return { valid: true, role: payload.role as "ADMIN" | "HRD" };
   } catch {
-    return false;
+    return { valid: false };
   }
 }
 
@@ -51,7 +55,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const hasCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
-  const authenticated = await hasValidSession(request);
+  const session = await inspectSession(request);
 
   if (pathname === "/login") {
     if (searchParams.get("expired") === "1") {
@@ -60,7 +64,7 @@ export async function middleware(request: NextRequest) {
       return res;
     }
 
-    if (authenticated) {
+    if (session.valid) {
       return NextResponse.redirect(new URL("/", request.url));
     }
 
@@ -69,7 +73,7 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
-  if (!authenticated) {
+  if (!session.valid) {
     const loginUrl = new URL(
       hasCookie ? "/login?expired=1" : "/login",
       request.url
@@ -79,9 +83,20 @@ export async function middleware(request: NextRequest) {
     return res;
   }
 
+  if (pathname.startsWith("/audit-logs") && session.role !== "ADMIN") {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/", "/login", "/memos/:path*", "/master-data/:path*", "/settings/:path*"],
+  matcher: [
+    "/",
+    "/login",
+    "/memos/:path*",
+    "/master-data/:path*",
+    "/settings/:path*",
+    "/audit-logs/:path*",
+  ],
 };
