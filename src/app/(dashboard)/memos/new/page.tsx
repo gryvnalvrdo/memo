@@ -1,4 +1,5 @@
 import { MemoForm } from "@/components/MemoForm";
+import { getSessionUser } from "@/lib/auth";
 import {
   getActiveMasterDataCached,
   getAppSettingsCached,
@@ -8,7 +9,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function NewMemoPage() {
-  const [settings, lastNumber, masterData] = await Promise.all([
+  const [user, settings, lastNumber, masterData] = await Promise.all([
+    getSessionUser(),
     getAppSettingsCached(),
     getMemoCounterCached(),
     getActiveMasterDataCached(),
@@ -27,6 +29,9 @@ export default async function NewMemoPage() {
       nextSequenceNumber={lastNumber + 1}
       memoPrefix={settings.memoPrefix}
       defaultDivision={settings.defaultDivision}
+      companyName={settings.companyName}
+      closingText={settings.closingText}
+      creatorName={user?.name ?? "Admin HRD"}
       defaultApprovers={{
         approver1Title: defaultApp1?.title || settings.approver1Title,
         approver1Email: defaultApp1?.email || settings.approver1Email,

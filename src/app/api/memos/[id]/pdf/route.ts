@@ -55,6 +55,7 @@ export async function GET(
   const pdfBytes = await generateMemoPdf(
     {
       nomorSurat: memo.nomorSurat,
+      cluster: memo.cluster,
       tanggalSurat: memo.tanggalSurat,
       suratDitujukan: memo.suratDitujukan,
       suratDari: memo.suratDari,

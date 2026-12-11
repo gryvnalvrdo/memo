@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { MemoDetailClient } from "@/components/MemoDetailClient";
+import { getAppSettingsCached } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
 import { serializeMemo } from "@/lib/serializers";
 
@@ -16,24 +17,27 @@ export default async function MemoDetailPage({
   const resolvedSearch = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
 
-  const memo = await prisma.memo.findUnique({
-    where: { id: BigInt(id) },
-    include: {
-      attachments: {
-        select: {
-          id: true,
-          fileName: true,
-          mimeType: true,
-          fileSize: true,
-          createdAt: true,
+  const [memo, settings] = await Promise.all([
+    prisma.memo.findUnique({
+      where: { id: BigInt(id) },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "asc" },
         },
-        orderBy: { createdAt: "asc" },
+        logs: {
+          orderBy: { createdAt: "asc" },
+        },
       },
-      logs: {
-        orderBy: { createdAt: "asc" },
-      },
-    },
-  });
+    }),
+    getAppSettingsCached(),
+  ]);
 
   if (!memo) notFound();
 
@@ -46,6 +50,8 @@ export default async function MemoDetailPage({
   return (
     <MemoDetailClient
       initialMemo={serializeMemo(memo)}
+      companyName={settings.companyName}
+      closingText={settings.closingText}
       initialDevLink={safeDevLink}
     />
   );

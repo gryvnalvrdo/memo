@@ -13,33 +13,47 @@ export async function GET(
   }
   const attachmentId = BigInt(id);
 
-  const attachment = await prisma.memoAttachment.findUnique({
-    where: { id: attachmentId },
-  });
-
-  if (!attachment) {
-    return NextResponse.json({ error: "Lampiran tidak ditemukan." }, { status: 404 });
-  }
-
   const sessionUser = await getSessionUser();
   const rawToken = request.nextUrl.searchParams.get("token")?.trim();
 
+  let authorizedMemoId: bigint | null = null;
   if (!sessionUser) {
     if (!rawToken) {
       return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
     }
     const tokenRow = await prisma.approvalToken.findUnique({
       where: { tokenHash: hashToken(rawToken) },
+      select: {
+        memoId: true,
+        usedAt: true,
+        revokedAt: true,
+        expiresAt: true,
+      },
     });
     if (
       !tokenRow ||
-      tokenRow.memoId !== attachment.memoId ||
       tokenRow.usedAt !== null ||
       tokenRow.revokedAt !== null ||
       tokenRow.expiresAt < new Date()
     ) {
       return NextResponse.json({ error: "Akses lampiran ditolak." }, { status: 403 });
     }
+    authorizedMemoId = tokenRow.memoId;
+  }
+
+  const attachment = await prisma.memoAttachment.findUnique({
+    where: { id: attachmentId },
+  });
+
+  if (!attachment) {
+    if (authorizedMemoId !== null) {
+      return NextResponse.json({ error: "Akses lampiran ditolak." }, { status: 403 });
+    }
+    return NextResponse.json({ error: "Lampiran tidak ditemukan." }, { status: 404 });
+  }
+
+  if (authorizedMemoId !== null && attachment.memoId !== authorizedMemoId) {
+    return NextResponse.json({ error: "Akses lampiran ditolak." }, { status: 403 });
   }
 
   const safeName = sanitizeFilename(attachment.fileName);

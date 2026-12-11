@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { MemoStatus } from "@prisma/client";
 import { MemoForm } from "@/components/MemoForm";
+import { getSessionUser } from "@/lib/auth";
 import {
   getActiveMasterDataCached,
   getAppSettingsCached,
@@ -18,7 +19,8 @@ export default async function EditMemoPage({
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
 
-  const [memo, settings, masterData] = await Promise.all([
+  const [user, memo, settings, masterData] = await Promise.all([
+    getSessionUser(),
     prisma.memo.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -53,6 +55,9 @@ export default async function EditMemoPage({
       nextSequenceNumber={memo.sequenceNumber}
       memoPrefix={settings.memoPrefix}
       defaultDivision={settings.defaultDivision}
+      companyName={settings.companyName}
+      closingText={settings.closingText}
+      creatorName={memo.createdByName || user?.name || "Admin HRD"}
       defaultApprovers={{
         approver1Title: settings.approver1Title,
         approver1Email: settings.approver1Email,

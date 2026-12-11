@@ -30,7 +30,7 @@ CREATE TABLE "User" (
 -- CreateTable
 CREATE TABLE "AppSetting" (
     "id" INTEGER NOT NULL DEFAULT 1,
-    "companyName" TEXT NOT NULL DEFAULT 'PT. GMM',
+    "companyName" TEXT NOT NULL DEFAULT 'PT Global Megaputra Mandiri',
     "memoPrefix" TEXT NOT NULL DEFAULT 'MI-GMM',
     "defaultDivision" TEXT NOT NULL DEFAULT 'HRD',
     "approver1Title" TEXT NOT NULL DEFAULT 'SPV HRGA HO',

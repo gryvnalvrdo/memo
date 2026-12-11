@@ -13,15 +13,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { CostCategorySelect } from "@/components/CostCategorySelect";
+import { MemoDocumentSheet } from "@/components/MemoDocumentSheet";
 import { SelectDropdown } from "@/components/SelectDropdown";
 import {
   MONTH_OPTIONS,
-  formatDateId,
   formatMemoNumber,
   formatRupiah,
   formatSuratParty,
   getClusterLabel,
-  getMonthRoman,
 } from "@/lib/constants";
 import type { MasterDataBundle } from "@/lib/master-data";
 import type { SerializedMemo } from "@/lib/serializers";
@@ -31,6 +30,9 @@ interface MemoFormProps {
   nextSequenceNumber: number;
   memoPrefix: string;
   defaultDivision: string;
+  companyName: string;
+  closingText: string;
+  creatorName: string;
   defaultApprovers: {
     approver1Title: string;
     approver1Email: string;
@@ -53,6 +55,9 @@ export function MemoForm({
   nextSequenceNumber,
   memoPrefix,
   defaultDivision,
+  companyName,
+  closingText,
+  creatorName,
   defaultApprovers,
   masterData,
   initialMemo,
@@ -353,7 +358,7 @@ export function MemoForm({
   const useScopeDropdown = scopeOptions.length > 3;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6">
       <div>
         <Link
           href={initialMemo ? `/memos/${initialMemo.id}` : "/"}
@@ -415,7 +420,7 @@ export function MemoForm({
         className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
       >
         {/* Kiri: Formulir Memo */}
-        <div className="lg:col-span-8 divide-y divide-[#e5e5e0] rounded-lg border border-[#e5e5e0] bg-white">
+        <div className="lg:col-span-7 divide-y divide-[#e5e5e0] rounded-lg border border-[#e5e5e0] bg-white">
           <section className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[#141517]">
@@ -971,75 +976,43 @@ export function MemoForm({
           </div>
         </div>
 
-        {/* Kanan: Ringkasan Langsung */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-20 rounded-lg border border-[#e5e5e0] bg-white p-5 space-y-4">
-          <div className="border-b border-[#e5e5e0] pb-3">
-            <div className="text-xs font-medium text-[#575b61]">
-              Ringkasan Langsung — Nomor Surat
-            </div>
-            <div className="mt-1 text-base font-semibold text-[#141517] tabular-nums">
-              {nomorPreview}
-            </div>
+        {/* Kanan: Ringkasan Langsung — Pratinjau Dokumen */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-20 space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-semibold text-[#575b61]">
+              Ringkasan Langsung — Pratinjau Dokumen
+            </span>
+            <span className="text-[11px] text-[#787d85]">Otomatis A4</span>
           </div>
 
-          <dl className="space-y-3 text-xs">
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Tanggal dan Bulan</dt>
-              <dd className="text-right font-medium text-[#141517] tabular-nums">
-                {formatDateId(tanggalSurat)} ({getMonthRoman(bulanSurat)})
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Cluster</dt>
-              <dd className="text-right font-medium text-[#141517]">
-                {getClusterLabel(cluster)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Ditujukan Kepada</dt>
-              <dd className="text-right font-medium text-[#141517]">
-                {ditujukanPreview}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Surat Dari</dt>
-              <dd className="text-right font-medium text-[#141517]">
-                {dariPreview}
-              </dd>
-            </div>
-            <div className="border-t border-[#efefec] pt-3">
-              <dt className="text-[#575b61]">Kategori Biaya</dt>
-              <dd className="mt-0.5 font-medium text-[#141517] break-words">
-                {kategoriBiaya || "Belum dipilih"}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-[#575b61]">Total Biaya</dt>
-              <dd className="text-right font-semibold text-[#141517] tabular-nums">
-                {totalBiaya ? formatRupiah(totalBiaya) : "Rp0"}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="border-t border-[#e5e5e0] pt-3 space-y-2">
-            <div className="text-xs font-medium text-[#575b61]">
-              Alur Persetujuan
-            </div>
-            <ol className="space-y-1.5 text-xs text-[#141517]">
-              <li className="flex items-center justify-between gap-2">
-                <span>1. {approver1Title || "Atasan 1"}</span>
-                <span className="truncate text-[11px] text-[#787d85]">
-                  {approver1Email || "Belum diisi"}
-                </span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span>2. {approver2Title || "Atasan 2"}</span>
-                <span className="truncate text-[11px] text-[#787d85]">
-                  {approver2Email || "Belum diisi"}
-                </span>
-              </li>
-            </ol>
-          </div>
+          <MemoDocumentSheet
+            compact
+            companyName={companyName}
+            nomorSurat={nomorPreview}
+            cluster={cluster}
+            tanggalSurat={tanggalSurat}
+            suratDitujukan={ditujukanPreview}
+            suratDari={dariPreview}
+            perihalSurat={perihalSurat}
+            pengantar={pengantar}
+            kategoriBiaya={kategoriBiaya}
+            totalBiaya={totalBiaya}
+            isiTujuan={isiTujuan}
+            closingText={closingText}
+            createdByName={creatorName}
+            approver1Title={approver1Title}
+            approver1ApprovedAt={initialMemo?.approver1ApprovedAt}
+            approver2Title={approver2Title}
+            approver2ApprovedAt={initialMemo?.approver2ApprovedAt}
+            status={initialMemo?.status ?? "DRAFT"}
+            attachments={
+              selectedFile
+                ? [{ fileName: selectedFile.name }]
+                : existingAttachment
+                  ? [{ id: existingAttachment.id, fileName: existingAttachment.fileName }]
+                  : []
+            }
+          />
         </aside>
       </form>
     </div>

@@ -2,11 +2,13 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import {
   formatDateId,
   formatDateTimeWita,
-  formatPdfAmount,
+  formatRupiah,
+  getClusterLabel,
 } from "@/lib/constants";
 
 export interface PdfMemoInput {
   nomorSurat: string;
+  cluster?: string;
   tanggalSurat: Date | string;
   suratDitujukan: string;
   suratDari: string;
@@ -30,9 +32,9 @@ export interface PdfSettingsInput {
 
 const PAGE_WIDTH = 595.28; // A4 portrait
 const PAGE_HEIGHT = 841.89;
-const MARGIN_X = 52;
-const MARGIN_TOP = 54;
-const MARGIN_BOTTOM = 54;
+const MARGIN_X = 50;
+const MARGIN_TOP = 50;
+const MARGIN_BOTTOM = 58;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
 
 function toWinAnsiSafe(text: string): string {
@@ -46,7 +48,12 @@ function toWinAnsiSafe(text: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, " ");
 }
 
-function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
+function wrapText(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
   const safe = toWinAnsiSafe(text);
   const paragraphs = safe.split("\n");
   const lines: string[] = [];
@@ -76,7 +83,6 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
       if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
         currentLine = word;
       } else {
-        // Hard-break long unbroken token (e.g. long filename)
         let chunk = "";
         for (const ch of word) {
           const nextChunk = chunk + ch;
@@ -106,10 +112,15 @@ export async function generateMemoPdf(
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
   const fontItalic = await doc.embedFont(StandardFonts.HelveticaOblique);
 
-  const black = rgb(0.06, 0.09, 0.14);
-  const muted = rgb(0.28, 0.33, 0.41);
-  const ruleColor = rgb(0.45, 0.49, 0.55);
-  const linkBlue = rgb(0.11, 0.31, 0.78);
+  const ink = rgb(0.08, 0.08, 0.09);
+  const muted = rgb(0.34, 0.36, 0.38);
+  const lightMuted = rgb(0.47, 0.49, 0.52);
+  const ruleDark = rgb(0.09, 0.1, 0.11);
+  const ruleLight = rgb(0.84, 0.84, 0.82);
+  const boxBg = rgb(0.98, 0.98, 0.97);
+  const approvedGreen = rgb(0.09, 0.34, 0.24);
+
+  const resolvedCompany = settings.companyName || "PT Global Megaputra Mandiri";
 
   let page: PDFPage = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   let cursorY = PAGE_HEIGHT - MARGIN_TOP;
@@ -121,83 +132,139 @@ export async function generateMemoPdf(
     }
   };
 
-  const drawCenteredLine = (text: string, size: number, font: PDFFont, gapAfter: number) => {
+  // Top dark accent bar
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: PAGE_HEIGHT - MARGIN_TOP + 12,
+    width: CONTENT_WIDTH,
+    height: 2.5,
+    color: ruleDark,
+  });
+
+  const drawCenteredLine = (
+    text: string,
+    size: number,
+    font: PDFFont,
+    color: ReturnType<typeof rgb>,
+    gapAfter: number
+  ) => {
     const safe = toWinAnsiSafe(text);
     const width = font.widthOfTextAtSize(safe, size);
     const x = Math.max(MARGIN_X, (PAGE_WIDTH - width) / 2);
     ensureSpace(size + gapAfter);
-    page.drawText(safe, { x, y: cursorY, size, font, color: black });
+    page.drawText(safe, { x, y: cursorY, size, font, color });
     cursorY -= size + gapAfter;
   };
 
-  const drawRule = (gapBefore = 6, gapAfter = 14) => {
+  // Letterhead
+  drawCenteredLine(resolvedCompany, 15, fontBold, ink, 5);
+  drawCenteredLine("MEMO INTERNAL", 10.5, fontBold, muted, 5);
+  drawCenteredLine(memo.nomorSurat, 11.5, fontBold, ink, 10);
+
+  // Double divider rule
+  ensureSpace(16);
+  page.drawLine({
+    start: { x: MARGIN_X, y: cursorY },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY },
+    thickness: 1.2,
+    color: ruleDark,
+  });
+  page.drawLine({
+    start: { x: MARGIN_X, y: cursorY - 2.5 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY - 2.5 },
+    thickness: 0.5,
+    color: ruleLight,
+  });
+  cursorY -= 16;
+
+  // Shaded Approval Card
+  const approvalBoxHeight = 62;
+  ensureSpace(approvalBoxHeight + 14);
+  const boxBottomY = cursorY - approvalBoxHeight + 10;
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: boxBottomY,
+    width: CONTENT_WIDTH,
+    height: approvalBoxHeight,
+    color: boxBg,
+    borderColor: ruleLight,
+    borderWidth: 0.75,
+  });
+
+  let cardY = cursorY - 4;
+  page.drawText("STATUS PERSETUJUAN", {
+    x: MARGIN_X + 12,
+    y: cardY,
+    size: 8,
+    font: fontBold,
+    color: lightMuted,
+  });
+  cardY -= 16;
+
+  const drawApprovalCardRow = (
+    label: string,
+    title: string,
+    approvedAt: Date | string | null
+  ) => {
+    const size = 9.5;
+    const prefix = toWinAnsiSafe(`${label} : `);
+    const cleanTitle = toWinAnsiSafe(title || "-");
+
+    page.drawText(prefix, {
+      x: MARGIN_X + 12,
+      y: cardY,
+      size,
+      font: fontBold,
+      color: ink,
+    });
+
+    const prefixW = fontBold.widthOfTextAtSize(prefix, size);
+    page.drawText(cleanTitle, {
+      x: MARGIN_X + 12 + prefixW,
+      y: cardY,
+      size,
+      font: fontRegular,
+      color: ink,
+    });
+
+    const statusText = toWinAnsiSafe(
+      approvedAt
+        ? `Disetujui - ${formatDateTimeWita(approvedAt)} WITA`
+        : "Menunggu Persetujuan"
+    );
+    const statusFont = approvedAt ? fontBold : fontItalic;
+    const statusColor = approvedAt ? approvedGreen : lightMuted;
+    const statusW = statusFont.widthOfTextAtSize(statusText, size);
+    const statusX = PAGE_WIDTH - MARGIN_X - 12 - statusW;
+
+    page.drawText(statusText, {
+      x: Math.max(MARGIN_X + 12 + prefixW + 12, statusX),
+      y: cardY,
+      size,
+      font: statusFont,
+      color: statusColor,
+    });
+
+    cardY -= 16;
+  };
+
+  drawApprovalCardRow("Approval 1", memo.approver1Title, memo.approver1ApprovedAt);
+  drawApprovalCardRow("Approval 2", memo.approver2Title, memo.approver2ApprovedAt);
+
+  cursorY = boxBottomY - 18;
+
+  const drawLightRule = (gapBefore = 4, gapAfter = 14) => {
     cursorY -= gapBefore;
     ensureSpace(gapAfter + 4);
     page.drawLine({
       start: { x: MARGIN_X, y: cursorY },
       end: { x: PAGE_WIDTH - MARGIN_X, y: cursorY },
-      thickness: 1.1,
-      color: ruleColor,
+      thickness: 0.75,
+      color: ruleLight,
     });
     cursorY -= gapAfter;
   };
 
-  // Header matching Image 2
-  drawCenteredLine(settings.companyName || "PT. GMM", 14, fontBold, 6);
-  drawCenteredLine("Memo Internal", 13, fontBold, 6);
-  drawCenteredLine(memo.nomorSurat, 12.5, fontBold, 8);
-  drawRule(4, 14);
-
-  // Approvals section
-  const drawApprovalRow = (
-    label: string,
-    title: string,
-    approvedAt: Date | string | null
-  ) => {
-    const size = 10.5;
-    const lineHeight = 16;
-    ensureSpace(lineHeight);
-
-    const prefix = `${label} : `;
-    page.drawText(toWinAnsiSafe(prefix), {
-      x: MARGIN_X,
-      y: cursorY,
-      size,
-      font: fontBold,
-      color: black,
-    });
-
-    const prefixWidth = fontBold.widthOfTextAtSize(toWinAnsiSafe(prefix), size);
-    const titlePart = `${toWinAnsiSafe(title)} - `;
-    page.drawText(titlePart, {
-      x: MARGIN_X + prefixWidth,
-      y: cursorY,
-      size,
-      font: fontRegular,
-      color: black,
-    });
-
-    const titleWidth = fontRegular.widthOfTextAtSize(titlePart, size);
-    const datePart = approvedAt
-      ? formatDateTimeWita(approvedAt)
-      : "Menunggu Persetujuan";
-
-    page.drawText(toWinAnsiSafe(datePart), {
-      x: MARGIN_X + prefixWidth + titleWidth,
-      y: cursorY,
-      size,
-      font: fontItalic,
-      color: approvedAt ? black : muted,
-    });
-
-    cursorY -= lineHeight;
-  };
-
-  drawApprovalRow("Approval 1", memo.approver1Title, memo.approver1ApprovedAt);
-  drawApprovalRow("Approval 2", memo.approver2Title, memo.approver2ApprovedAt);
-  drawRule(6, 16);
-
-  // Key-Value sections
   const labelWidth = 148;
   const colonX = MARGIN_X + labelWidth;
   const valueX = colonX + 12;
@@ -206,20 +273,21 @@ export async function generateMemoPdf(
   const drawKeyValueRow = (
     label: string,
     value: string,
-    options?: { isBlueLink?: boolean }
+    options?: { boldValue?: boolean }
   ) => {
-    const size = 10.5;
-    const lineHeight = 15.5;
-    const lines = wrapText(value || "-", fontRegular, size, valueWidth);
+    const size = 10;
+    const lineHeight = 15;
+    const valFont = options?.boldValue ? fontBold : fontRegular;
+    const lines = wrapText(value || "-", valFont, size, valueWidth);
 
-    ensureSpace(lines.length * lineHeight + 6);
+    ensureSpace(lineHeight + 4);
 
     page.drawText(toWinAnsiSafe(label), {
       x: MARGIN_X,
       y: cursorY,
       size,
       font: fontBold,
-      color: black,
+      color: ink,
     });
 
     page.drawText(":", {
@@ -227,7 +295,7 @@ export async function generateMemoPdf(
       y: cursorY,
       size,
       font: fontBold,
-      color: black,
+      color: ink,
     });
 
     for (let i = 0; i < lines.length; i += 1) {
@@ -237,24 +305,13 @@ export async function generateMemoPdf(
       }
 
       const line = lines[i] ?? "";
-      const textColor = options?.isBlueLink && value !== "-" ? linkBlue : black;
       page.drawText(line, {
         x: valueX,
         y: cursorY,
         size,
-        font: fontRegular,
-        color: textColor,
+        font: valFont,
+        color: ink,
       });
-
-      if (options?.isBlueLink && value !== "-" && line.trim()) {
-        const lineW = fontRegular.widthOfTextAtSize(line, size);
-        page.drawLine({
-          start: { x: valueX, y: cursorY - 2 },
-          end: { x: valueX + lineW, y: cursorY - 2 },
-          thickness: 0.75,
-          color: linkBlue,
-        });
-      }
 
       cursorY -= lineHeight;
     }
@@ -262,48 +319,103 @@ export async function generateMemoPdf(
     cursorY -= 4;
   };
 
+  // Identitas Surat
   drawKeyValueRow("Surat Ditujukan Kepada", memo.suratDitujukan);
   drawKeyValueRow("Surat Dari", memo.suratDari);
   drawKeyValueRow("Perihal Surat", memo.perihalSurat);
   drawKeyValueRow("Tanggal", formatDateId(memo.tanggalSurat));
+  if (memo.cluster) {
+    drawKeyValueRow("Cluster", getClusterLabel(memo.cluster));
+  }
 
-  drawRule(4, 16);
+  drawLightRule(4, 14);
 
+  // Rincian & Biaya
   drawKeyValueRow("Pengantar", memo.pengantar);
   drawKeyValueRow("Kategori Biaya", memo.kategoriBiaya);
-  drawKeyValueRow("Total Biaya", formatPdfAmount(memo.totalBiaya));
-  drawKeyValueRow("Isi/tujuan", memo.isiTujuan);
+  drawKeyValueRow("Total Biaya", formatRupiah(memo.totalBiaya), {
+    boldValue: true,
+  });
+  drawKeyValueRow("Isi / Tujuan", memo.isiTujuan);
 
   const attachmentDisplay =
     memo.attachments.length > 0
       ? memo.attachments.map((a) => a.fileName).join(", ")
       : "-";
-  drawKeyValueRow("Lampiran", attachmentDisplay, { isBlueLink: memo.attachments.length > 0 });
+  drawKeyValueRow("Lampiran", attachmentDisplay);
 
-  drawRule(6, 18);
+  drawLightRule(6, 16);
 
-  // Closing paragraph
-  const closingLines = wrapText(settings.closingText, fontRegular, 10.5, CONTENT_WIDTH);
-  ensureSpace(closingLines.length * 16 + 52);
+  // Closing paragraph & signature
+  const closingLines = wrapText(
+    settings.closingText,
+    fontRegular,
+    10,
+    CONTENT_WIDTH
+  );
+  ensureSpace(closingLines.length * 15 + 78);
   for (const line of closingLines) {
     page.drawText(line, {
       x: MARGIN_X,
       y: cursorY,
-      size: 10.5,
+      size: 10,
       font: fontRegular,
-      color: black,
+      color: ink,
     });
-    cursorY -= 16;
+    cursorY -= 15;
   }
 
-  cursorY -= 26;
-  ensureSpace(20);
-  page.drawText(toWinAnsiSafe(memo.createdByName), {
+  cursorY -= 18;
+  page.drawText("Dibuat oleh,", {
     x: MARGIN_X,
     y: cursorY,
-    size: 11,
+    size: 9.5,
+    font: fontRegular,
+    color: muted,
+  });
+
+  cursorY -= 38;
+  page.drawLine({
+    start: { x: MARGIN_X, y: cursorY + 11 },
+    end: { x: MARGIN_X + 180, y: cursorY + 11 },
+    thickness: 0.75,
+    color: ruleLight,
+  });
+  page.drawText(toWinAnsiSafe(memo.createdByName || "Admin HRD"), {
+    x: MARGIN_X,
+    y: cursorY,
+    size: 10.5,
     font: fontBold,
-    color: black,
+    color: ink,
+  });
+
+  // Footer across all pages
+  const pages = doc.getPages();
+  const totalPages = pages.length;
+  pages.forEach((p, idx) => {
+    p.drawLine({
+      start: { x: MARGIN_X, y: 38 },
+      end: { x: PAGE_WIDTH - MARGIN_X, y: 38 },
+      thickness: 0.5,
+      color: ruleLight,
+    });
+    const leftFooter = toWinAnsiSafe(`${resolvedCompany} - ${memo.nomorSurat}`);
+    p.drawText(leftFooter, {
+      x: MARGIN_X,
+      y: 26,
+      size: 8,
+      font: fontRegular,
+      color: lightMuted,
+    });
+    const rightFooter = toWinAnsiSafe(`Halaman ${idx + 1} dari ${totalPages}`);
+    const rightW = fontRegular.widthOfTextAtSize(rightFooter, 8);
+    p.drawText(rightFooter, {
+      x: PAGE_WIDTH - MARGIN_X - rightW,
+      y: 26,
+      size: 8,
+      font: fontRegular,
+      color: lightMuted,
+    });
   });
 
   return doc.save();

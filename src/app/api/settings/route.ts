@@ -9,7 +9,7 @@ import {
   invalidateMemoCounterCache,
 } from "@/lib/master-data";
 import { prisma } from "@/lib/prisma";
-import { verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 import { serializeSettings } from "@/lib/serializers";
 import { changePasswordSchema, settingsSchema } from "@/lib/validation";
 
@@ -17,6 +17,20 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `settings-update:${user.id.toString()}`,
+    20,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak perubahan pengaturan. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   const [settings, lastNumber] = await Promise.all([
@@ -48,6 +62,20 @@ export async function PATCH(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `settings-update:${user.id.toString()}`,
+    20,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak perubahan pengaturan. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   let body: Record<string, unknown>;

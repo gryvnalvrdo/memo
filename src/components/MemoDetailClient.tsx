@@ -14,22 +14,23 @@ import {
   ExternalLink,
   FileDown,
   Paperclip,
+  Printer,
   Send,
   Trash2,
   XCircle,
 } from "lucide-react";
+import { MemoDocumentSheet } from "@/components/MemoDocumentSheet";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
-  formatDateId,
   formatDateTimeWita,
-  formatRupiah,
   getClusterLabel,
-  getMonthRoman,
 } from "@/lib/constants";
 import type { SerializedMemo } from "@/lib/serializers";
 
 interface MemoDetailClientProps {
   initialMemo: SerializedMemo;
+  companyName: string;
+  closingText: string;
   initialDevLink?: string;
 }
 
@@ -47,6 +48,8 @@ const LOG_ACTION_LABELS: Record<string, string> = {
 
 export function MemoDetailClient({
   initialMemo,
+  companyName,
+  closingText,
   initialDevLink,
 }: MemoDetailClientProps) {
   const router = useRouter();
@@ -157,7 +160,7 @@ export function MemoDetailClient({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 print:hidden lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link
             href="/"
@@ -175,6 +178,14 @@ export function MemoDetailClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-xs font-medium text-[#141517] hover:bg-[#fafaf8]"
+          >
+            <Printer aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
+            Cetak Langsung
+          </button>
           <a
             href={`/api/memos/${memo.id}/pdf`}
             target="_blank"
@@ -248,7 +259,7 @@ export function MemoDetailClient({
         <div
           role="status"
           aria-live="polite"
-          className={`rounded-lg border px-4 py-3 text-sm ${
+          className={`rounded-lg border px-4 py-3 text-sm print:hidden ${
             feedback.type === "success"
               ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
               : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
@@ -259,7 +270,7 @@ export function MemoDetailClient({
       )}
 
       {devLink && (
-        <div className="rounded-lg border border-[#dcdcd6] bg-[#fafaf8] p-4 text-xs text-[#141517]">
+        <div className="rounded-lg border border-[#dcdcd6] bg-[#fafaf8] p-4 text-xs text-[#141517] print:hidden">
           <div className="font-semibold">
             Mode Pengujian Lokal (SMTP Gmail belum diisi di .env.local)
           </div>
@@ -289,7 +300,7 @@ export function MemoDetailClient({
       {(memo.status === "REVISION_REQUESTED" || memo.status === "REJECTED") &&
         memo.lastRevisionNote && (
           <div
-            className={`flex items-start gap-3 rounded-lg border p-4 text-sm ${
+            className={`flex items-start gap-3 rounded-lg border p-4 text-sm print:hidden ${
               memo.status === "REVISION_REQUESTED"
                 ? "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
                 : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
@@ -319,141 +330,34 @@ export function MemoDetailClient({
           </div>
         )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
-        {/* Ringkasan Dokumen */}
-        <div className="lg:col-span-2 rounded-lg border border-[#e5e5e0] bg-white">
-          <div className="border-b border-[#e5e5e0] px-6 py-4">
-            <h2 className="text-sm font-semibold text-[#141517]">
-              Ringkasan Memo
-            </h2>
-          </div>
-
-          <div className="p-6 space-y-6 text-sm">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <div className="text-xs text-[#787d85]">Nomor Surat</div>
-                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
-                  {memo.nomorSurat}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Divisi</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {memo.divisi}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Cluster</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {getClusterLabel(memo.cluster)}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs text-[#787d85]">Tanggal Surat</div>
-                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
-                  {formatDateId(memo.tanggalSurat)}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Bulan Surat</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {getMonthRoman(memo.bulanSurat)}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Tahun Surat</div>
-                <div className="mt-0.5 font-medium text-[#141517] tabular-nums">
-                  {memo.tahunSurat}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
-              <div>
-                <div className="text-xs text-[#787d85]">Surat Ditujukan Kepada</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {memo.suratDitujukan}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Surat Dari</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {memo.suratDari}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 border-t border-[#efefec] pt-5">
-              <div>
-                <div className="text-xs text-[#787d85]">Perihal Surat</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {memo.perihalSurat}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Pengantar</div>
-                <div className="mt-0.5 whitespace-pre-line text-[#141517] leading-relaxed">
-                  {memo.pengantar}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 border-t border-[#efefec] pt-5 sm:grid-cols-2">
-              <div>
-                <div className="text-xs text-[#787d85]">Total Biaya</div>
-                <div className="mt-0.5 font-semibold text-[#141517] tabular-nums">
-                  {formatRupiah(memo.totalBiaya)}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-[#787d85]">Kategori Biaya</div>
-                <div className="mt-0.5 font-medium text-[#141517]">
-                  {memo.kategoriBiaya}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 border-t border-[#efefec] pt-5">
-              <div>
-                <div className="text-xs text-[#787d85]">Isi/Tujuan</div>
-                <div className="mt-0.5 whitespace-pre-line text-[#141517] leading-relaxed">
-                  {memo.isiTujuan}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs text-[#787d85]">Lampiran</div>
-                {memo.attachments.length === 0 ? (
-                  <div className="mt-0.5 text-[#787d85]">Tidak ada lampiran</div>
-                ) : (
-                  <div className="mt-1.5 flex flex-wrap gap-2">
-                    {memo.attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={`/api/attachments/${att.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e5e0] bg-[#fafaf8] px-3 py-1.5 text-xs font-medium text-[#141517] hover:bg-[#f0f0eb]"
-                      >
-                        <Paperclip aria-hidden="true" className="h-3.5 w-3.5 text-[#575b61]" />
-                        <span>{att.fileName}</span>
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-[#efefec] pt-4 text-xs text-[#575b61]">
-                Pembuat Memo:{" "}
-                <span className="font-medium text-[#141517]">
-                  {memo.createdByName}
-                </span>
-              </div>
-            </div>
-          </div>
+      <div className="grid grid-cols-1 gap-6 print:block lg:grid-cols-3 lg:items-start">
+        {/* Kiri: Dokumen Memo Resmi (ikut tercetak bersih saat Cetak Langsung) */}
+        <div id="memo-print-sheet" className="lg:col-span-2">
+          <MemoDocumentSheet
+            companyName={companyName}
+            nomorSurat={memo.nomorSurat}
+            cluster={memo.cluster}
+            tanggalSurat={memo.tanggalSurat}
+            suratDitujukan={memo.suratDitujukan}
+            suratDari={memo.suratDari}
+            perihalSurat={memo.perihalSurat}
+            pengantar={memo.pengantar}
+            kategoriBiaya={memo.kategoriBiaya}
+            totalBiaya={memo.totalBiaya}
+            isiTujuan={memo.isiTujuan}
+            closingText={closingText}
+            createdByName={memo.createdByName}
+            approver1Title={memo.approver1Title}
+            approver1ApprovedAt={memo.approver1ApprovedAt}
+            approver2Title={memo.approver2Title}
+            approver2ApprovedAt={memo.approver2ApprovedAt}
+            status={memo.status}
+            attachments={memo.attachments}
+          />
         </div>
 
         {/* Kanan: Progres Persetujuan & Riwayat */}
-        <div className="space-y-6">
+        <div className="space-y-6 print:hidden">
           <div className="rounded-lg border border-[#e5e5e0] bg-white">
             <div className="border-b border-[#e5e5e0] px-5 py-3.5">
               <h2 className="text-sm font-semibold text-[#141517]">

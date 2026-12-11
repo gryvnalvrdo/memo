@@ -71,6 +71,12 @@ export async function parseMemoFormData(
   let attachment: (FileValidationResult & { buffer: Buffer }) | null = null;
   const fileEntry = formData.get("lampiran");
   if (fileEntry instanceof File && fileEntry.size > 0) {
+    if (fileEntry.size > 5 * 1024 * 1024) {
+      return {
+        ok: false,
+        error: "Ukuran file lampiran melebihi batas maksimal 5 MB.",
+      };
+    }
     const arrayBuffer = await fileEntry.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     const validated = validateUploadedFile(buffer, fileEntry.type, fileEntry.name);

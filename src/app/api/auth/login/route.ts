@@ -5,6 +5,9 @@ import { createSessionJwt, setSessionCookie } from "@/lib/auth";
 import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { loginSchema } from "@/lib/validation";
 
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKcEeO9u6Q7V9V7dC8o/V5p9zM7M8r.N7V6xG";
+
 export async function POST(request: NextRequest) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ error: "Permintaan tidak diizinkan." }, { status: 403 });
@@ -42,6 +45,7 @@ export async function POST(request: NextRequest) {
   });
 
   if (!user || !user.isActive) {
+    await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
     return NextResponse.json(
       { error: "Email atau kata sandi salah." },
       { status: 401 }

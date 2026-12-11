@@ -56,7 +56,7 @@ model User {
 
 model AppSetting {
   id              Int      @id @default(1)
-  companyName     String   @default("PT. GMM")
+  companyName     String   @default("PT Global Megaputra Mandiri")
   memoPrefix      String   @default("MI-GMM")
   defaultDivision String   @default("HRD")
   approver1Title  String   @default("SPV HRGA HO")

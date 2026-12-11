@@ -10,7 +10,7 @@ async function main() {
     update: {},
     create: {
       id: 1,
-      companyName: "PT. GMM",
+      companyName: "PT Global Megaputra Mandiri",
       memoPrefix: "MI-GMM",
       defaultDivision: "HRD",
       approver1Title: "SPV HRGA HO",

@@ -180,14 +180,14 @@ export function AppShell({
     <div className="min-h-screen bg-[#f6f6f4] text-[#141517]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+        className="sr-only print:hidden focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#18191c] focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
       >
         Langsung ke konten utama
       </a>
 
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-[#141517]/20 lg:hidden"
+          className="fixed inset-0 z-30 bg-[#141517]/20 print:hidden lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
@@ -195,21 +195,26 @@ export function AppShell({
 
       {/* Sidebar terkunci penuh tinggi layar tanpa scroll */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col overflow-hidden overscroll-none border-r border-[#e5e5e0] bg-white transition-transform duration-150 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-60 flex-col overflow-hidden overscroll-none border-r border-[#e5e5e0] bg-white transition-transform duration-150 print:hidden lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#e5e5e0] px-5">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#e5e5e0] px-5">
           <Link
             href="/"
-            className="flex items-center gap-2 rounded text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
+            className="min-w-0 rounded text-[#141517] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18191c]"
           >
-            <span className="text-sm font-semibold tracking-tight">
-              Memo Internal
-            </span>
-            <span className="rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
-              HRD
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight">
+                Memo Internal
+              </span>
+              <span className="rounded border border-[#e5e5e0] bg-[#fafaf8] px-1.5 py-0.5 text-[10px] font-medium text-[#575b61]">
+                HRD
+              </span>
+            </div>
+            <div className="mt-0.5 truncate text-[11px] font-medium text-[#787d85]">
+              PT Global Megaputra Mandiri
+            </div>
           </Link>
           <button
             type="button"
@@ -271,8 +276,8 @@ export function AppShell({
         </div>
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#e5e5e0] bg-white px-4 sm:px-6">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col print:min-h-0 print:pl-0 lg:pl-60">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#e5e5e0] bg-white px-4 print:hidden sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -373,7 +378,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="main-content" className="flex-1 p-4 print:p-0 sm:p-6 lg:p-8">
           {children}
         </main>
       </div>

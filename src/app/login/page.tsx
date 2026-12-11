@@ -51,6 +51,9 @@ export default function LoginPage() {
               HRD
             </span>
           </div>
+          <p className="mt-1 text-xs font-medium text-[#787d85]">
+            PT Global Megaputra Mandiri
+          </p>
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-[#141517]">
             Masuk ke Portal HRD
           </h1>

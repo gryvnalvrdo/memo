@@ -5,7 +5,7 @@ import { formatMemoNumber, formatSuratParty } from "@/lib/constants";
 import { getAppSettingsCached, invalidateMemosCache } from "@/lib/master-data";
 import { buildDecimal, parseMemoFormData } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
-import { verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 import { serializeMemo } from "@/lib/serializers";
 
 function parseBigIntId(raw: string): bigint | null {
@@ -25,6 +25,20 @@ export async function GET(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `memo-update:${user.id.toString()}`,
+    30,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   const { id } = await context.params;
@@ -79,6 +93,20 @@ export async function PATCH(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `memo-update:${user.id.toString()}`,
+    30,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   const { id } = await context.params;
@@ -213,6 +241,20 @@ export async function DELETE(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `memo-update:${user.id.toString()}`,
+    30,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak pembaruan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   const { id } = await context.params;

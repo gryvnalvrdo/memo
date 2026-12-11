@@ -13,7 +13,7 @@ import {
   parseMemoFormData,
 } from "@/lib/memo-service";
 import { prisma } from "@/lib/prisma";
-import { getClientIp, verifySameOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIp, verifySameOrigin } from "@/lib/security";
 import { serializeMemo, serializeMemoRow } from "@/lib/serializers";
 
 export async function GET(request: NextRequest) {
@@ -22,10 +22,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
   }
 
+  const limit = checkRateLimit(
+    `memo-create:${user.id.toString()}`,
+    30,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak pembuatan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
+  }
+
   const { searchParams } = request.nextUrl;
   const statusFilter = searchParams.get("status")?.trim() ?? "ALL";
   const clusterFilter = searchParams.get("cluster")?.trim() ?? "ALL";
-  const search = searchParams.get("search")?.trim() ?? "";
+  const search = (searchParams.get("search")?.trim() ?? "").slice(0, 120);
 
   const where: Prisma.MemoWhereInput = {};
 
@@ -126,6 +140,20 @@ export async function POST(request: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Tidak terautentikasi." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(
+    `memo-create:${user.id.toString()}`,
+    30,
+    60 * 1000
+  );
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak pembuatan memo. Coba lagi dalam ${limit.retryAfterSec} detik.`,
+      },
+      { status: 429 }
+    );
   }
 
   let formData: FormData;
