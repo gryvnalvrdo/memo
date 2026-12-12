@@ -75,9 +75,10 @@ model AppSetting {
   defaultDivision String   @default("HRD")
   approver1Title  String   @default("SPV HRGA HO")
   approver1Email  String   @default("")
-  approver2Title  String   @default("Manager HRGA")
-  approver2Email  String   @default("")
-  closingText     String   @default("Apabila di kemudian hari ternyata terdapat kekeliruan dalam Memo Internal ini, maka akan diadakan pembetulan sebagaimana mestinya. Demikian yang dapat saya sampaikan, akan persetujuannya diucapkan terima kasih.")
+  approver2Title       String   @default("Manager HRGA")
+  approver2Email       String   @default("")
+  hrdNotificationEmail String   @default("")
+  closingText          String   @default("Apabila di kemudian hari ternyata terdapat kekeliruan dalam Memo Internal ini, maka akan diadakan pembetulan sebagaimana mestinya. Demikian yang dapat saya sampaikan, akan persetujuannya diucapkan terima kasih.")
   updatedAt       DateTime @updatedAt @db.Timestamptz(6)
 }
 

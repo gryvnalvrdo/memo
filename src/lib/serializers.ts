@@ -269,6 +269,7 @@ export function serializeSettings(setting: AppSetting) {
     approver1Email: setting.approver1Email,
     approver2Title: setting.approver2Title,
     approver2Email: setting.approver2Email,
+    hrdNotificationEmail: setting.hrdNotificationEmail,
     closingText: setting.closingText,
   };
 }

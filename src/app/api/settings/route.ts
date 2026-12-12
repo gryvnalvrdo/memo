@@ -25,6 +25,8 @@ import {
 import { serializeSettings } from "@/lib/serializers";
 import {
   changePasswordSchema,
+  notificationEmailSettingsSchema,
+  parseEmailList,
   profileUpdateSchema,
   settingsSchema,
 } from "@/lib/validation";
@@ -254,6 +256,58 @@ export async function PATCH(request: NextRequest) {
       { error: "Hanya Admin HRD yang diizinkan mengubah pengaturan sistem." },
       { status: 403 }
     );
+  }
+
+  if (body.mode === "notification-email") {
+    const parsedNotif = notificationEmailSettingsSchema.safeParse(body);
+    if (!parsedNotif.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsedNotif.error.issues[0]?.message ??
+            "Daftar email notifikasi HRD tidak valid.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const seen = new Set<string>();
+    const deduped: string[] = [];
+    for (const email of parseEmailList(parsedNotif.data.hrdNotificationEmail)) {
+      const lower = email.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        deduped.push(email);
+      }
+    }
+    const normalized = deduped.join(", ");
+
+    await prisma.appSetting.upsert({
+      where: { id: 1 },
+      update: { hrdNotificationEmail: normalized },
+      create: { id: 1, hrdNotificationEmail: normalized },
+    });
+
+    invalidateAppSettingsCache();
+
+    await recordAuditLog({
+      category: "SETTINGS",
+      action: "SETTINGS_UPDATED",
+      actorId: user.id,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role,
+      targetLabel: normalized || "Otomatis",
+      summary: normalized
+        ? `Mengatur Email Notifikasi HRD ke: ${normalized}.`
+        : "Mengosongkan Email Notifikasi HRD (menggunakan email pembuat memo / fallback SMTP).",
+      ipAddress: clientIp,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      hrdNotificationEmail: normalized,
+    });
   }
 
   const parsed = settingsSchema.safeParse(body);

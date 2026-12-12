@@ -8,6 +8,7 @@ import {
   getClusterLabel,
 } from "@/lib/constants";
 import { escapeHtml } from "@/lib/security";
+import { isLocalOrReservedEmailDomain, parseEmailList } from "@/lib/validation";
 
 export interface EmailSendResult {
   sent: boolean;
@@ -419,6 +420,291 @@ export async function sendPreviousApproverFyiEmail(params: {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Gagal mengirim email pemberitahuan.";
     console.error("Email FYI send failed:", message);
+    return { sent: false, skipped: false, reason: message };
+  }
+}
+
+export function resolveHrdNotificationRecipients(params: {
+  creatorEmail?: string | null;
+  hrdNotificationEmail?: string | null;
+}): { recipients: string[]; usedFallbackGmailUser: boolean } {
+  const seen = new Set<string>();
+  const recipients: string[] = [];
+
+  const addIfDeliverable = (raw?: string | null): boolean => {
+    const trimmed = raw?.trim() ?? "";
+    if (!trimmed) return false;
+    if (!isSafeRecipientEmail(trimmed)) return false;
+    if (isLocalOrReservedEmailDomain(trimmed)) return false;
+    const lower = trimmed.toLowerCase();
+    if (seen.has(lower)) return false;
+    seen.add(lower);
+    recipients.push(trimmed);
+    return true;
+  };
+
+  addIfDeliverable(params.creatorEmail);
+  for (const email of parseEmailList(params.hrdNotificationEmail ?? "")) {
+    addIfDeliverable(email);
+  }
+
+  if (recipients.length === 0 && addIfDeliverable(getGmailUser())) {
+    return { recipients, usedFallbackGmailUser: true };
+  }
+
+  return { recipients, usedFallbackGmailUser: false };
+}
+
+export async function sendMemoFinalApprovedEmail(params: {
+  to: string;
+  memoId: string;
+  memo: EmailMemoSummary;
+  approvals: Array<{
+    step: number;
+    title: string;
+    approvedAt: Date | string;
+  }>;
+  companyName: string;
+  pdfAttachment?: {
+    filename: string;
+    content: Buffer;
+  };
+}): Promise<EmailSendResult> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+    };
+  }
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  const recipient = params.to.trim();
+  if (!isSafeRecipientEmail(recipient)) {
+    return { sent: false, skipped: false, reason: "Alamat email penerima tidak valid." };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const memoUrl = `${baseUrl}/memos/${encodeURIComponent(params.memoId)}`;
+  const subject = `Memo Internal Disetujui Penuh (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`;
+
+  const approvalsHtmlLines = params.approvals.map(
+    (a) =>
+      `<strong>Tahap ${a.step}:</strong> Disetujui oleh <strong>${escapeHtml(a.title)}</strong> pada ${escapeHtml(formatDateTimeWita(a.approvedAt))} WITA.`
+  );
+  const approvalsBoxHtml =
+    approvalsHtmlLines.length > 0
+      ? `<div style="margin:0 0 18px 0;padding:12px 14px;background-color:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;color:#065f46;font-size:13px;line-height:1.6;">
+           ${approvalsHtmlLines.join("<br/>")}
+         </div>`
+      : "";
+
+  const introText = params.pdfAttachment
+    ? "Seluruh atasan telah menyetujui Memo Internal berikut. Dokumen PDF resmi yang telah disetujui terlampir pada email ini."
+    : "Seluruh atasan telah menyetujui Memo Internal berikut. Dokumen PDF resmi sudah tersedia untuk diunduh atau dicetak di portal HRD.";
+
+  const html = `
+  <!DOCTYPE html>
+  <html lang="id">
+  <body style="margin:0;padding:24px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <tr>
+        <td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;background-color:#ffffff;">
+          <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(params.companyName)}</p>
+          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Memo Internal Disetujui Penuh</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <p style="margin:0 0 12px 0;font-size:14px;color:#0f172a;">Yth. Tim HRD / <strong>${escapeHtml(params.memo.createdByName)}</strong>,</p>
+          <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.5;">${escapeHtml(introText)}</p>
+          ${approvalsBoxHtml}
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
+            ${buildMemoRowsHtml(params.memo)}
+          </table>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+            <tr>
+              <td>
+                <a href="${memoUrl}" style="display:inline-block;padding:11px 22px;background-color:#18191c;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">Lihat Detail Memo</a>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5;">
+            Email ini dikirim otomatis oleh sistem Memo Internal ${escapeHtml(params.companyName)}.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+
+  const approvalPlainLines = params.approvals.map(
+    (a) => `- Tahap ${a.step}: Disetujui oleh ${a.title} pada ${formatDateTimeWita(a.approvedAt)} WITA`
+  );
+
+  const text = [
+    `${params.companyName} — Memo Internal Disetujui Penuh`,
+    "",
+    `Yth. Tim HRD / ${params.memo.createdByName},`,
+    introText,
+    "",
+    ...(approvalPlainLines.length > 0 ? ["Riwayat Persetujuan:", ...approvalPlainLines, ""] : []),
+    buildMemoRowsPlainText(params.memo),
+    "",
+    `Lihat detail memo di portal HRD: ${memoUrl}`,
+    "",
+    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}.`,
+  ].join("\n");
+
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      replyTo: getReplyToAddress(),
+      to: recipient,
+      subject,
+      text,
+      html,
+      ...(params.pdfAttachment
+        ? {
+            attachments: [
+              {
+                filename: params.pdfAttachment.filename,
+                content: params.pdfAttachment.content,
+                contentType: "application/pdf",
+              },
+            ],
+          }
+        : {}),
+    });
+    return { sent: true, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal mengirim email persetujuan final.";
+    console.error("Email final approved send failed:", message);
+    return { sent: false, skipped: false, reason: message };
+  }
+}
+
+export async function sendMemoStatusAlertEmail(params: {
+  to: string;
+  memoId: string;
+  action: "REVISION" | "REJECT";
+  step: number;
+  deciderTitle: string;
+  note: string;
+  memo: EmailMemoSummary;
+  companyName: string;
+}): Promise<EmailSendResult> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: "SMTP Gmail belum dikonfigurasi di .env.local",
+    };
+  }
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    return { sent: false, skipped: true, reason: "Transporter SMTP tidak tersedia." };
+  }
+
+  const recipient = params.to.trim();
+  if (!isSafeRecipientEmail(recipient)) {
+    return { sent: false, skipped: false, reason: "Alamat email penerima tidak valid." };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const memoUrl = `${baseUrl}/memos/${encodeURIComponent(params.memoId)}`;
+  const isRevision = params.action === "REVISION";
+
+  const subject = isRevision
+    ? `Perlu Revisi Memo Internal (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`
+    : `Memo Internal Ditolak (${params.memo.nomorSurat}) - ${params.memo.perihalSurat}`;
+
+  const headerTitle = isRevision
+    ? "Permintaan Revisi Memo Internal"
+    : "Pemberitahuan Penolakan Memo Internal";
+
+  const statusPhrase = isRevision ? "diminta revisi" : "ditolak";
+  const introText = isRevision
+    ? `Memo Internal berikut telah ${statusPhrase} oleh ${params.deciderTitle} (Tahap ${params.step}). Silakan lakukan revisi melalui portal HRD dan ajukan kembali untuk persetujuan.`
+    : `Memo Internal berikut telah ${statusPhrase} oleh ${params.deciderTitle} (Tahap ${params.step}).`;
+
+  const badgeBg = isRevision ? "#fffbeb" : "#fef2f2";
+  const badgeBorder = isRevision ? "#fde68a" : "#fecaca";
+  const badgeText = isRevision ? "#92400e" : "#991b1b";
+  const ctaLabel = isRevision ? "Buka & Revisi Memo" : "Lihat Detail Memo";
+
+  const html = `
+  <!DOCTYPE html>
+  <html lang="id">
+  <body style="margin:0;padding:24px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <tr>
+        <td style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
+          <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(params.companyName)}</p>
+          <h1 style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">${escapeHtml(headerTitle)}</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <p style="margin:0 0 12px 0;font-size:14px;">Yth. Tim HRD / <strong>${escapeHtml(params.memo.createdByName)}</strong>,</p>
+          <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.5;">
+            ${escapeHtml(introText)}
+          </p>
+          <div style="margin:0 0 18px 0;padding:12px 14px;background-color:${badgeBg};border:1px solid ${badgeBorder};border-radius:6px;color:${badgeText};font-size:13px;line-height:1.5;">
+            <strong>Catatan ${escapeHtml(params.deciderTitle)}:</strong><br/>
+            ${escapeHtml(params.note)}
+          </div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:6px;border-collapse:collapse;margin-bottom:22px;">
+            ${buildMemoRowsHtml(params.memo)}
+          </table>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+            <tr>
+              <td>
+                <a href="${memoUrl}" style="display:inline-block;padding:11px 22px;background-color:#18191c;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">${escapeHtml(ctaLabel)}</a>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5;">
+            Email ini dikirim otomatis oleh sistem Memo Internal ${escapeHtml(params.companyName)}.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+
+  const text = [
+    `${params.companyName} — ${headerTitle}`,
+    "",
+    `Yth. Tim HRD / ${params.memo.createdByName},`,
+    introText,
+    `Catatan ${params.deciderTitle}: ${params.note}`,
+    "",
+    buildMemoRowsPlainText(params.memo),
+    "",
+    `Lihat detail memo di portal HRD: ${memoUrl}`,
+    "",
+    `Email ini dikirim otomatis oleh sistem Memo Internal ${params.companyName}.`,
+  ].join("\n");
+
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      replyTo: getReplyToAddress(),
+      to: recipient,
+      subject,
+      text,
+      html,
+    });
+    return { sent: true, skipped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal mengirim email notifikasi status.";
+    console.error("Email status alert send failed:", message);
     return { sent: false, skipped: false, reason: message };
   }
 }

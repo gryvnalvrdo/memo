@@ -92,21 +92,21 @@ export function ApprovalActionClient({
         desc:
           step < totalSteps
             ? `Keputusan Anda telah dicatat. Sistem otomatis mengirimkan permohonan persetujuan ke Atasan ${step + 1} dan memberi notifikasi di portal HRD.`
-            : "Persetujuan akhir Anda telah dicatat. Status memo di portal HRD kini Disetujui dan PDF resmi siap dicetak.",
+            : "Persetujuan akhir Anda telah dicatat. Status memo di portal HRD kini Disetujui Penuh, dan email pemberitahuan beserta dokumen PDF resmi telah dikirim ke HRD.",
       },
       REVISION: {
         title: "Permintaan Revisi Terkirim",
         desc:
           step >= 2
-            ? "Memo dikembalikan ke HRD melalui notifikasi portal, dan email pemberitahuan beserta catatan Anda telah dikirim ke Atasan tahap sebelumnya."
-            : "Memo dikembalikan ke HRD melalui notifikasi portal beserta catatan revisi Anda.",
+            ? "Memo dikembalikan ke HRD melalui notifikasi portal dan email, serta email pemberitahuan beserta catatan Anda telah dikirim ke Atasan tahap sebelumnya."
+            : "Memo dikembalikan ke HRD melalui notifikasi portal dan email beserta catatan revisi Anda.",
       },
       REJECT: {
         title: "Memo Ditolak",
         desc:
           step >= 2
-            ? "Penolakan telah dicatat di portal HRD dan email pemberitahuan beserta alasan Anda telah dikirim ke Atasan tahap sebelumnya."
-            : "Penolakan telah dicatat di portal HRD beserta alasan Anda.",
+            ? "Penolakan telah dicatat dan dikirim ke HRD melalui portal dan email, serta email pemberitahuan beserta alasan Anda telah dikirim ke Atasan tahap sebelumnya."
+            : "Penolakan telah dicatat dan dikirim ke HRD melalui portal dan email beserta alasan Anda.",
       },
     };
 

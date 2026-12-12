@@ -1,14 +1,24 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { LogAction, MemoStatus, NotificationType } from "@prisma/client";
+import { getAppBaseUrl } from "@/lib/app-url";
 import { recordAuditLog } from "@/lib/audit";
 import {
+  formatApproverTitleWithName,
   getPendingStepFromMemo,
   isPendingApprovalStatus,
+  resolveApproverDisplayName,
   statusForApprovalStep,
 } from "@/lib/constants";
-import { sendPreviousApproverFyiEmail } from "@/lib/email";
+import {
+  resolveHrdNotificationRecipients,
+  sendMemoFinalApprovedEmail,
+  sendMemoStatusAlertEmail,
+  sendPreviousApproverFyiEmail,
+  type EmailMemoSummary,
+} from "@/lib/email";
 import {
   getAppSettingsCached,
+  getMasterDataCached,
   invalidateMemosCache,
   invalidateNotificationsCache,
 } from "@/lib/master-data";
@@ -18,11 +28,14 @@ import {
   resolveApproversFromMemo,
   type PreparedStepDispatch,
 } from "@/lib/memo-service";
+import { generateMemoPdf } from "@/lib/pdf";
 import { prisma } from "@/lib/prisma";
 import {
+  buildSignedAttachmentUrl,
   checkRateLimitPersistent,
   getClientIp,
   hashToken,
+  sanitizeFilename,
   verifySameOrigin,
 } from "@/lib/security";
 import {
@@ -217,11 +230,14 @@ export async function POST(
       include: {
         memo: {
           include: {
+            createdBy: {
+              select: { email: true, name: true, isActive: true },
+            },
             approvers: {
               orderBy: { step: "asc" },
             },
             attachments: {
-              select: { fileName: true },
+              select: { id: true, fileName: true },
               orderBy: { createdAt: "asc" },
             },
           },
@@ -365,6 +381,7 @@ export async function POST(
         attachments: memo.attachments,
         approverTitle: tokenRow.approverTitle,
         approverEmail: tokenRow.approverEmail,
+        creatorEmail: memo.createdBy?.email ?? null,
       };
     }
 
@@ -421,6 +438,7 @@ export async function POST(
       attachments: memo.attachments,
       approverTitle: tokenRow.approverTitle,
       approverEmail: tokenRow.approverEmail,
+      creatorEmail: memo.createdBy?.email ?? null,
     };
   });
 
@@ -474,78 +492,310 @@ export async function POST(
       await dispatchStepApprovalEmail(preparedNext);
     }
 
-    // Step >= 2 revised/rejected -> send FYI email to all previous approvers in parallel
-    if (
-      txResult.step >= 2 &&
-      (txResult.action === "REVISION" || txResult.action === "REJECT")
-    ) {
-      const priorApprovals = txResult.approversList
-        .filter((a) => a.step < txResult.step && a.approvedAt !== null)
-        .map((a) => ({
-          step: a.step,
-          title: a.title,
-          approvedAt: a.approvedAt as Date,
-        }));
+    const buildEmailMemoSummary = (
+      priorApprovals?: EmailMemoSummary["priorApprovals"]
+    ): EmailMemoSummary => ({
+      nomorSurat: txResult.memo.nomorSurat,
+      divisi: txResult.memo.divisi,
+      cluster: txResult.memo.cluster,
+      tanggalSurat: txResult.memo.tanggalSurat,
+      suratDitujukan: txResult.memo.suratDitujukan,
+      suratDari: txResult.memo.suratDari,
+      perihalSurat: txResult.memo.perihalSurat,
+      pengantar: txResult.memo.pengantar,
+      kategoriBiaya: txResult.memo.kategoriBiaya,
+      totalBiaya: txResult.memo.totalBiaya.toString(),
+      isiTujuan: txResult.memo.isiTujuan,
+      createdByName: txResult.memo.createdByName,
+      approver1Title: txResult.memo.approver1Title,
+      approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
+      approver2Title: txResult.memo.approver2Title,
+      approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
+      ...(priorApprovals ? { priorApprovals } : {}),
+      attachmentNames: txResult.attachments.map((a) => a.fileName),
+    });
 
-      const seenEmails = new Set<string>();
-      const recipients = txResult.approversList.filter((c) => {
-        if (c.step >= txResult.step) return false;
-        const email = c.email.trim();
-        if (!email) return false;
-        const lower = email.toLowerCase();
-        if (seenEmails.has(lower)) return false;
-        seenEmails.add(lower);
-        return true;
-      });
+    // Branch A: Final Approved -> send email to HRD / creator with official PDF attached
+    if (txResult.action === "APPROVE" && !txResult.nextApprover) {
+      try {
+        const masterData = await getMasterDataCached();
+        const finalApprovers = resolveApproversFromMemo(txResult.memo);
+        const formattedApprovals = finalApprovers
+          .filter(
+            (a): a is { step: number; title: string; email: string; approvedAt: Date } =>
+              a.approvedAt !== null
+          )
+          .map((a) => ({
+            step: a.step,
+            title: formatApproverTitleWithName(
+              a.title,
+              resolveApproverDisplayName(a, masterData.approvers, txResult.memo.cluster)
+            ),
+            approvedAt: a.approvedAt,
+          }));
 
-      await Promise.all(
-        recipients.map(async (recipient) => {
-          const email = recipient.email.trim();
-          const fyiResult = await sendPreviousApproverFyiEmail({
-            to: email,
-            recipientTitle: recipient.title,
-            deciderTitle: txResult.approverTitle,
-            action: txResult.action as "REVISION" | "REJECT",
-            note: trimmedNote,
-            memo: {
-              nomorSurat: txResult.memo.nomorSurat,
-              divisi: txResult.memo.divisi,
-              cluster: txResult.memo.cluster,
-              tanggalSurat: txResult.memo.tanggalSurat,
-              suratDitujukan: txResult.memo.suratDitujukan,
-              suratDari: txResult.memo.suratDari,
-              perihalSurat: txResult.memo.perihalSurat,
-              pengantar: txResult.memo.pengantar,
-              kategoriBiaya: txResult.memo.kategoriBiaya,
-              totalBiaya: txResult.memo.totalBiaya.toString(),
-              isiTujuan: txResult.memo.isiTujuan,
-              createdByName: txResult.memo.createdByName,
-              approver1Title: txResult.memo.approver1Title,
-              approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
-              approver2Title: txResult.memo.approver2Title,
-              approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
-              priorApprovals,
-              attachmentNames: txResult.attachments.map((a) => a.fileName),
-            },
-            companyName: settings.companyName,
-          });
+        const { recipients, usedFallbackGmailUser } = resolveHrdNotificationRecipients({
+          creatorEmail: txResult.creatorEmail,
+          hrdNotificationEmail: settings.hrdNotificationEmail,
+        });
 
+        if (recipients.length === 0) {
           await prisma.approvalLog.create({
             data: {
               memoId: txResult.memo.id,
-              step: recipient.step,
+              step: null,
               actorName: "Sistem Email",
-              actorEmail: email,
-              action: fyiResult.sent
-                ? LogAction.EMAIL_SENT
-                : LogAction.EMAIL_FAILED,
-              note: fyiResult.sent
-                ? `Email pemberitahuan terkirim ke Atasan ${recipient.step} (${email}) terkait keputusan Atasan ${txResult.step}.`
-                : `Email pemberitahuan ke Atasan ${recipient.step} tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
+              actorEmail: null,
+              action: LogAction.EMAIL_FAILED,
+              note: "Email persetujuan final ke HRD tidak dikirim karena email pembuat memo memakai domain lokal dan Email Notifikasi HRD belum diatur.",
             },
           });
-        })
+        } else {
+          let pdfAttachment: { filename: string; content: Buffer } | undefined;
+          try {
+            const baseUrl = getAppBaseUrl();
+            const pdfBytes = await generateMemoPdf(
+              {
+                nomorSurat: txResult.memo.nomorSurat,
+                cluster: txResult.memo.cluster,
+                tanggalSurat: txResult.memo.tanggalSurat,
+                suratDitujukan: txResult.memo.suratDitujukan,
+                suratDari: txResult.memo.suratDari,
+                perihalSurat: txResult.memo.perihalSurat,
+                pengantar: txResult.memo.pengantar,
+                kategoriBiaya: txResult.memo.kategoriBiaya,
+                totalBiaya: txResult.memo.totalBiaya.toString(),
+                isiTujuan: txResult.memo.isiTujuan,
+                createdByName: txResult.memo.createdByName,
+                approver1Title: txResult.memo.approver1Title,
+                approver1ApprovedAt: txResult.memo.approver1ApprovedAt,
+                approver2Title: txResult.memo.approver2Title,
+                approver2ApprovedAt: txResult.memo.approver2ApprovedAt,
+                approver3Title: txResult.memo.approver3Title,
+                approver3ApprovedAt: txResult.memo.approver3ApprovedAt,
+                approvers: finalApprovers.map((a) => ({
+                  step: a.step,
+                  title: a.title,
+                  name: resolveApproverDisplayName(
+                    a,
+                    masterData.approvers,
+                    txResult.memo.cluster
+                  ),
+                  approvedAt: a.approvedAt,
+                })),
+                attachments: txResult.attachments.map((a) => ({
+                  fileName: a.fileName,
+                  url: buildSignedAttachmentUrl(baseUrl, a.id, txResult.memo.id, {
+                    view: true,
+                  }),
+                })),
+              },
+              {
+                companyName: settings.companyName,
+                closingText: txResult.memo.closingText || settings.closingText,
+              }
+            );
+            pdfAttachment = {
+              filename: sanitizeFilename(
+                `Memo-${txResult.memo.nomorSurat.replace(/[/\\]/g, "-")}.pdf`
+              ),
+              content: Buffer.from(pdfBytes),
+            };
+          } catch (pdfError) {
+            console.error("Final approval PDF generation failed:", pdfError);
+          }
+
+          const memoSummary = buildEmailMemoSummary();
+          const fallbackTag = usedFallbackGmailUser ? " (fallback GMAIL_USER)" : "";
+
+          await Promise.all(
+            recipients.map(async (recipient) => {
+              const res = await sendMemoFinalApprovedEmail({
+                to: recipient,
+                memoId: txResult.memo.id.toString(),
+                memo: memoSummary,
+                approvals: formattedApprovals,
+                companyName: settings.companyName,
+                pdfAttachment,
+              });
+
+              await prisma.approvalLog.create({
+                data: {
+                  memoId: txResult.memo.id,
+                  step: null,
+                  actorName: "Sistem Email",
+                  actorEmail: recipient,
+                  action: res.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
+                  note: res.sent
+                    ? `Email persetujuan final${pdfAttachment ? " beserta PDF" : ""} terkirim ke HRD (${recipient})${fallbackTag}.`
+                    : `Email persetujuan final ke HRD (${recipient}) tidak terkirim: ${res.reason ?? "SMTP belum aktif."}`,
+                },
+              });
+            })
+          );
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Gagal mengirim email persetujuan final.";
+        console.error("Final approval email dispatch failed:", message);
+        try {
+          await prisma.approvalLog.create({
+            data: {
+              memoId: txResult.memo.id,
+              step: null,
+              actorName: "Sistem Email",
+              actorEmail: null,
+              action: LogAction.EMAIL_FAILED,
+              note: `Gagal memproses email persetujuan final ke HRD: ${message}`,
+            },
+          });
+        } catch {
+          // Abaikan kegagalan penulisan log sekunder
+        }
+      }
+      invalidateMemosCache();
+    }
+
+    // Branch B: Revision or Reject -> notify HRD immediately + FYI prior approvers if step >= 2
+    if (txResult.action === "REVISION" || txResult.action === "REJECT") {
+      const masterData = await getMasterDataCached();
+      const deciderDisplayTitle = formatApproverTitleWithName(
+        txResult.approverTitle,
+        resolveApproverDisplayName(
+          { title: txResult.approverTitle, email: txResult.approverEmail },
+          masterData.approvers,
+          txResult.memo.cluster
+        )
       );
+      const actionPhrase =
+        txResult.action === "REVISION" ? "permintaan revisi" : "penolakan";
+
+      try {
+        const { recipients, usedFallbackGmailUser } = resolveHrdNotificationRecipients({
+          creatorEmail: txResult.creatorEmail,
+          hrdNotificationEmail: settings.hrdNotificationEmail,
+        });
+
+        if (recipients.length === 0) {
+          await prisma.approvalLog.create({
+            data: {
+              memoId: txResult.memo.id,
+              step: null,
+              actorName: "Sistem Email",
+              actorEmail: null,
+              action: LogAction.EMAIL_FAILED,
+              note: `Email ${actionPhrase} ke HRD tidak dikirim karena email pembuat memo memakai domain lokal dan Email Notifikasi HRD belum diatur.`,
+            },
+          });
+        } else {
+          const memoSummary = buildEmailMemoSummary();
+          const fallbackTag = usedFallbackGmailUser ? " (fallback GMAIL_USER)" : "";
+
+          await Promise.all(
+            recipients.map(async (recipient) => {
+              const res = await sendMemoStatusAlertEmail({
+                to: recipient,
+                memoId: txResult.memo.id.toString(),
+                action: txResult.action as "REVISION" | "REJECT",
+                step: txResult.step,
+                deciderTitle: deciderDisplayTitle,
+                note: trimmedNote,
+                memo: memoSummary,
+                companyName: settings.companyName,
+              });
+
+              await prisma.approvalLog.create({
+                data: {
+                  memoId: txResult.memo.id,
+                  step: null,
+                  actorName: "Sistem Email",
+                  actorEmail: recipient,
+                  action: res.sent ? LogAction.EMAIL_SENT : LogAction.EMAIL_FAILED,
+                  note: res.sent
+                    ? `Email ${actionPhrase} oleh ${deciderDisplayTitle} terkirim ke HRD (${recipient})${fallbackTag}.`
+                    : `Email ${actionPhrase} ke HRD (${recipient}) tidak terkirim: ${res.reason ?? "SMTP belum aktif."}`,
+                },
+              });
+            })
+          );
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Gagal mengirim email status memo.";
+        console.error("Status alert email dispatch failed:", message);
+        try {
+          await prisma.approvalLog.create({
+            data: {
+              memoId: txResult.memo.id,
+              step: null,
+              actorName: "Sistem Email",
+              actorEmail: null,
+              action: LogAction.EMAIL_FAILED,
+              note: `Gagal memproses email ${actionPhrase} ke HRD: ${message}`,
+            },
+          });
+        } catch {
+          // Abaikan kegagalan penulisan log sekunder
+        }
+      }
+
+      // Step >= 2 revised/rejected -> send FYI email to all previous approvers in parallel
+      if (txResult.step >= 2) {
+        const priorApprovals = txResult.approversList
+          .filter((a) => a.step < txResult.step && a.approvedAt !== null)
+          .map((a) => ({
+            step: a.step,
+            title: formatApproverTitleWithName(
+              a.title,
+              resolveApproverDisplayName(a, masterData.approvers, txResult.memo.cluster)
+            ),
+            approvedAt: a.approvedAt as Date,
+          }));
+
+        const seenEmails = new Set<string>();
+        const recipients = txResult.approversList.filter((c) => {
+          if (c.step >= txResult.step) return false;
+          const email = c.email.trim();
+          if (!email) return false;
+          const lower = email.toLowerCase();
+          if (seenEmails.has(lower)) return false;
+          seenEmails.add(lower);
+          return true;
+        });
+
+        const fyiMemoSummary = buildEmailMemoSummary(priorApprovals);
+
+        await Promise.all(
+          recipients.map(async (recipient) => {
+            const email = recipient.email.trim();
+            const fyiResult = await sendPreviousApproverFyiEmail({
+              to: email,
+              recipientTitle: recipient.title,
+              deciderTitle: deciderDisplayTitle,
+              action: txResult.action as "REVISION" | "REJECT",
+              note: trimmedNote,
+              memo: fyiMemoSummary,
+              companyName: settings.companyName,
+            });
+
+            await prisma.approvalLog.create({
+              data: {
+                memoId: txResult.memo.id,
+                step: recipient.step,
+                actorName: "Sistem Email",
+                actorEmail: email,
+                action: fyiResult.sent
+                  ? LogAction.EMAIL_SENT
+                  : LogAction.EMAIL_FAILED,
+                note: fyiResult.sent
+                  ? `Email pemberitahuan terkirim ke Atasan ${recipient.step} (${email}) terkait keputusan Atasan ${txResult.step}.`
+                  : `Email pemberitahuan ke Atasan ${recipient.step} tidak terkirim: ${fyiResult.reason ?? "SMTP belum aktif."}`,
+              },
+            });
+          })
+        );
+      }
+      invalidateMemosCache();
     }
   });
 

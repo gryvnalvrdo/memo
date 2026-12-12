@@ -216,6 +216,69 @@ export const testEmailSchema = z.object({
   to: z.string().trim().email("Alamat email tujuan tidak valid.").max(160),
 });
 
+const RESERVED_EMAIL_DOMAIN_SUFFIXES = [
+  ".local",
+  ".localhost",
+  ".internal",
+  ".lan",
+  ".home",
+  ".test",
+  ".example",
+  ".invalid",
+];
+
+export function parseEmailList(raw: string): string[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function isLocalOrReservedEmailDomain(email: string): boolean {
+  const atIndex = email.lastIndexOf("@");
+  if (atIndex === -1) return false;
+  const domain = email.slice(atIndex + 1).trim().toLowerCase();
+  if (!domain) return false;
+  if (domain === "localhost") return true;
+  return RESERVED_EMAIL_DOMAIN_SUFFIXES.some((suffix) =>
+    domain.endsWith(suffix)
+  );
+}
+
+export const notificationEmailSettingsSchema = z.object({
+  hrdNotificationEmail: z
+    .string()
+    .trim()
+    .max(500, "Daftar email terlalu panjang.")
+    .superRefine((val, ctx) => {
+      if (!val) return;
+      const emails = parseEmailList(val);
+      if (emails.length > 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Maksimal 5 alamat email penerima notifikasi HRD.",
+        });
+        return;
+      }
+      for (const email of emails) {
+        if (!z.string().email().safeParse(email).success) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Format email tidak valid: ${email}`,
+          });
+          return;
+        }
+        if (isLocalOrReservedEmailDomain(email)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `Gunakan alamat email aktif (bukan domain lokal seperti .local): ${email}`,
+          });
+          return;
+        }
+      }
+    }),
+});
+
 export const masterClusterSchema = z.object({
   name: z.string().trim().min(2, "Nama cluster minimal 2 karakter.").max(80),
   isActive: z.boolean().optional(),

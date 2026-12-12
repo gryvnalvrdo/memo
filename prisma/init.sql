@@ -47,6 +47,7 @@ CREATE TABLE "AppSetting" (
     "approver1Email" TEXT NOT NULL DEFAULT '',
     "approver2Title" TEXT NOT NULL DEFAULT 'Manager HRGA',
     "approver2Email" TEXT NOT NULL DEFAULT '',
+    "hrdNotificationEmail" TEXT NOT NULL DEFAULT '',
     "closingText" TEXT NOT NULL DEFAULT 'Apabila di kemudian hari ternyata terdapat kekeliruan dalam Memo Internal ini, maka akan diadakan pembetulan sebagaimana mestinya. Demikian yang dapat saya sampaikan, akan persetujuannya diucapkan terima kasih.',
     "updatedAt" TIMESTAMPTZ(6) NOT NULL,
 

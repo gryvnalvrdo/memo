@@ -48,6 +48,7 @@ interface SettingsClientProps {
     approver1Email: string;
     approver2Title: string;
     approver2Email: string;
+    hrdNotificationEmail: string;
     closingText: string;
   };
   profileName: string;
@@ -181,9 +182,19 @@ export function SettingsClient({
     text: string;
   } | null>(null);
 
-  // Email SMTP
+  // Email SMTP & Notifikasi HRD
+  const [hrdNotificationEmail, setHrdNotificationEmail] = useState(
+    initialSettings.hrdNotificationEmail
+  );
+  const [savingNotifEmail, setSavingNotifEmail] = useState(false);
+  const [notifEmailMsg, setNotifEmailMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [testRecipient, setTestRecipient] = useState(
-    initialSettings.approver1Email || ""
+    initialSettings.hrdNotificationEmail.split(",")[0]?.trim() ||
+      initialSettings.approver1Email ||
+      ""
   );
   const [sendingTest, setSendingTest] = useState(false);
   const [testMsg, setTestMsg] = useState<{
@@ -441,6 +452,44 @@ export function SettingsClient({
       setRevokeMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
     } finally {
       setRevokingSessions(false);
+    }
+  }
+
+  async function handleSaveNotificationEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingNotifEmail(true);
+    setNotifEmailMsg(null);
+
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "notification-email",
+          hrdNotificationEmail,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotifEmailMsg({
+          type: "error",
+          text: data.error ?? "Gagal menyimpan email notifikasi HRD.",
+        });
+        return;
+      }
+      if (typeof data.hrdNotificationEmail === "string") {
+        setHrdNotificationEmail(data.hrdNotificationEmail);
+      }
+      setNotifEmailMsg({
+        type: "success",
+        text: data.hrdNotificationEmail
+          ? `Email notifikasi HRD disimpan: ${data.hrdNotificationEmail}`
+          : "Email notifikasi HRD dikosongkan. Sistem akan mengirim ke email pembuat memo (atau fallback email pengirim SMTP).",
+      });
+    } catch {
+      setNotifEmailMsg({ type: "error", text: "Terjadi kesalahan jaringan." });
+    } finally {
+      setSavingNotifEmail(false);
     }
   }
 
@@ -1008,80 +1057,156 @@ export function SettingsClient({
 
       {/* TAB: Email SMTP (ADMIN only) */}
       {activeTab === "email" && isAdmin && (
-        <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <Mail aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-              <h2 className="text-sm font-semibold text-[#141517]">
-                Pengiriman Email Otomatis
-              </h2>
-            </div>
-            <p className="text-xs leading-relaxed text-[#575b61]">
-              Pastikan <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_USER</code> dan{" "}
-              <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_APP_PASSWORD</code> terisi agar email persetujuan terkirim otomatis ke atasan.
-            </p>
-          </div>
-
-          <div className="lg:col-span-8 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#575b61]">
-                Status Koneksi SMTP Gmail
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                  smtpConfigured
-                    ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                    : "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
-                }`}
-              >
-                {smtpConfigured ? (
-                  <>
-                    <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                    Terhubung ({gmailUser})
-                  </>
-                ) : (
-                  "Belum Dikonfigurasi"
-                )}
-              </span>
-            </div>
-
-            {testMsg && (
-              <div
-                role="status"
-                aria-live="polite"
-                className={`rounded-lg border px-3.5 py-2.5 text-xs ${
-                  testMsg.type === "success"
-                    ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
-                    : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
-                }`}
-              >
-                {testMsg.text}
+        <div className="space-y-6">
+          {/* Card 1: Email Notifikasi HRD */}
+          <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+            <div className="lg:col-span-4 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Mail aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Email Notifikasi HRD
+                </h2>
               </div>
-            )}
+              <p className="text-xs leading-relaxed text-[#575b61]">
+                Penerima email otomatis saat memo mencapai{" "}
+                <strong className="font-medium text-[#141517]">
+                  Disetujui Penuh
+                </strong>{" "}
+                (beserta lampiran PDF resmi) maupun ketika ada{" "}
+                <strong className="font-medium text-[#141517]">
+                  Permintaan Revisi / Penolakan
+                </strong>{" "}
+                dari atasan.
+              </p>
+            </div>
 
             <form
-              onSubmit={handleTestEmail}
-              className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={handleSaveNotificationEmail}
+              className="lg:col-span-8 space-y-4"
             >
-              <input
-                type="email"
-                spellCheck={false}
-                required
-                value={testRecipient}
-                onChange={(e) => setTestRecipient(e.target.value)}
-                placeholder="Masukkan email penerima uji coba…"
-                aria-label="Email penerima uji coba"
-                className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={sendingTest}
-                className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
-              >
-                <Send aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
-                {sendingTest ? "Mengirim…" : "Kirim Email Uji Coba"}
-              </button>
+              {notifEmailMsg && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                    notifEmailMsg.type === "success"
+                      ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                      : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                  }`}
+                >
+                  {notifEmailMsg.text}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="hrdNotificationEmail"
+                  className="mb-1.5 block text-xs font-medium text-[#575b61]"
+                >
+                  Alamat Email Notifikasi HRD (opsional, pisahkan koma jika lebih dari satu)
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="hrdNotificationEmail"
+                    type="text"
+                    spellCheck={false}
+                    value={hrdNotificationEmail}
+                    onChange={(e) => setHrdNotificationEmail(e.target.value)}
+                    placeholder="Contoh: hrd@perusahaan.com, admin@perusahaan.com"
+                    className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] placeholder:text-[#9ca0a6] focus:border-[#18191c] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingNotifEmail}
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#18191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#2b2d33] disabled:opacity-60"
+                  >
+                    <Save aria-hidden="true" className="h-4 w-4" />
+                    {savingNotifEmail ? "Menyimpan…" : "Simpan Email Notifikasi"}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#787d85]">
+                  Sistem juga otomatis mengirim ke email akun pembuat memo (jika menggunakan email aktif, bukan domain lokal seperti <code className="rounded bg-[#efefec] px-1 py-0.5">.local</code>). Jika keduanya kosong atau lokal, notifikasi akan diteruskan ke email pengirim SMTP{gmailUser ? ` (${gmailUser})` : ""}. Maksimal 5 alamat email.
+                </p>
+              </div>
             </form>
+          </div>
+
+          {/* Card 2: Pengiriman Email Otomatis */}
+          <div className="grid grid-cols-1 gap-6 rounded-lg border border-[#e5e5e0] bg-white p-6 lg:grid-cols-12">
+            <div className="lg:col-span-4 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Mail aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                <h2 className="text-sm font-semibold text-[#141517]">
+                  Pengiriman Email Otomatis
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed text-[#575b61]">
+                Pastikan <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_USER</code> dan{" "}
+                <code className="rounded bg-[#efefec] px-1 py-0.5">GMAIL_APP_PASSWORD</code> terisi agar email persetujuan terkirim otomatis ke atasan.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#575b61]">
+                  Status Koneksi SMTP Gmail
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                    smtpConfigured
+                      ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                      : "border-[#f2dec0] bg-[#fdf6ea] text-[#8f5109]"
+                  }`}
+                >
+                  {smtpConfigured ? (
+                    <>
+                      <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                      Terhubung ({gmailUser})
+                    </>
+                  ) : (
+                    "Belum Dikonfigurasi"
+                  )}
+                </span>
+              </div>
+
+              {testMsg && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                    testMsg.type === "success"
+                      ? "border-[#cce6d9] bg-[#edf7f2] text-[#17573e]"
+                      : "border-[#f2d0d0] bg-[#fdf0f0] text-[#8f2d2d]"
+                  }`}
+                >
+                  {testMsg.text}
+                </div>
+              )}
+
+              <form
+                onSubmit={handleTestEmail}
+                className="flex flex-col gap-2 sm:flex-row"
+              >
+                <input
+                  type="email"
+                  spellCheck={false}
+                  required
+                  value={testRecipient}
+                  onChange={(e) => setTestRecipient(e.target.value)}
+                  placeholder="Masukkan email penerima uji coba…"
+                  aria-label="Email penerima uji coba"
+                  className="flex-1 rounded-lg border border-[#d6d6d0] bg-white px-3 py-2 text-sm text-[#141517] focus:border-[#18191c] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingTest}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#d6d6d0] bg-white px-4 py-2 text-sm font-medium text-[#141517] hover:bg-[#fafaf8] disabled:opacity-60"
+                >
+                  <Send aria-hidden="true" className="h-4 w-4 text-[#575b61]" />
+                  {sendingTest ? "Mengirim…" : "Kirim Email Uji Coba"}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

@@ -156,7 +156,7 @@ export const getAppSettingsCached = unstable_cache(
       });
       return serializeSettings(created);
     }),
-  ["app-settings-v1"],
+  ["app-settings-v2"],
   { revalidate: 300, tags: ["app-settings"] }
 );
 
